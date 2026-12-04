@@ -21,6 +21,13 @@
     
     <canvas width="8" height="8" id="hidden-prerender-canvas" style="display:none"></canvas>
 
+    <div class="plaao-speak-container nodisplay">
+        <img class="plaao" src="img/plaaoballs_icon.png">
+        <span class="dialogbox">
+            
+        </span>
+    </div>
+
     <div class="everything-container">
         <span id="loading_prompt">Loading assets: <span id="graphics_loading">-/-</span> graphics, <span id="audios_loading">-/-</span> audio</span>
 
@@ -232,11 +239,223 @@
 
                             <span>&nbsp;&nbsp;&nbsp;</span>
 
-                            <span class="ultimates-warning faded">Ultimates are not fully implemented! Please report all bugs.<br>All STANDARD balls have ultimates.<br>No balls from other categories have ultimates.<br>All ultimates may change at any time.</span>
+                            <span class="ultimates-warning faded">All STANDARD balls have ultimates.<br>Very few balls from other categories have ultimates.</span>
                         </div>
 
                         <span class="mysterious-powers-warning faded">Channeling mysterious powers will prevent replays from being recorded.</span>
                         <span class="mysterious-powers-warning faded">These powers are for joke use only. Please don't take them too seriously.</span>
+                    </div>
+
+                    <div class="event-roguelike-menu behind-canvases withborder nodisplay">
+                        <div class="roguelike-screen roguelike-starter nodisplay">
+                            <span class="maintitle"></span>
+                            <br>
+                            <div class="roguelike-weapon-picks nodisplay">
+                                <div class="roguelike-weapon-pick floaty" style="--idx: 0; --bordercol: rgba(218, 37, 50, 1); --bgcol: rgba(22, 4, 5, 1)">
+                                    <img class="weaponimg" src="img/weapon/shiv.png">
+                                    <span class="weaponname">Shiv</span>
+                                    <span class="weapontier">Tier:&nbsp;<span class="weapontiertext">&nbsp;C&nbsp;</span></span>
+                                    <br>
+                                    <span class="startinghp">Starting HP: <span class="red">30</span></span>
+                                    <br>
+                                    <span class="weapondesc">Periodically throws a shiv that inflicts rupture.</span>
+                                </div>
+                                <div class="roguelike-weapon-pick floaty" style="--idx: 1; --bordercol: rgba(156, 100, 218, 1); --bgcol: rgba(16, 10, 22, 1)">
+                                    <img class="weaponimg" src="img/weapon/flintlock.png">
+                                    <span class="weaponname">Flintlock</span>
+                                    <span class="weapontier">Tier:&nbsp;<span class="weapontiertext">&nbsp;C&nbsp;</span></span>
+                                    <br>
+                                    <span class="startinghp">Starting HP: <span class="red">35</span></span>
+                                    <br>
+                                    <span class="weapondesc">Fires hitscan bullets with high damage. Takes a while to reload.</span>
+                                </div>
+                                <div class="roguelike-weapon-pick floaty" style="--idx: 2; --anim-delay: 1s; --bordercol: rgba(218, 120, 50, 1); --bgcol: rgba(22, 12, 5, 1)">
+                                    <img class="weaponimg" src="img/weapon/torch.png">
+                                    <span class="weaponname">Torch</span>
+                                    <span class="weapontier">Tier:&nbsp;<span class="weapontiertext">&nbsp;C&nbsp;</span></span>
+                                    <br>
+                                    <span class="startinghp">Starting HP: <span class="red">40</span></span>
+                                    <br>
+                                    <span class="weapondesc">Each hit also applies a small amount of burn.</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="roguelike-screen roguelike-pregame-BALLVOTE nodisplay">
+                            <div class="roguelike-weapon-picks">
+                                <div class="roguelike-weapon-pick floaty" style="--idx: 0; --bordercol: rgba(218, 37, 50, 1); --bgcol: rgba(22, 4, 5, 1)">
+                                    <img class="weaponimg" src="img/weapon/shiv.png">
+                                    <span class="weaponname">Shiv</span>
+                                    <span class="weapontier">Tier:&nbsp;<span class="weapontiertext">&nbsp;C&nbsp;</span></span>
+                                    <br>
+                                    <span class="startinghp">Starting HP: <span class="red">30</span></span>
+                                    <br>
+                                    <span class="weapondesc">Periodically throws a shiv that inflicts rupture.</span>
+                                </div>
+                                <div class="roguelike-weapon-pick floaty" style="--idx: 1; --bordercol: rgba(156, 100, 218, 1); --bgcol: rgba(16, 10, 22, 1)">
+                                    <img class="weaponimg" src="img/weapon/flintlock.png">
+                                    <span class="weaponname">Flintlock</span>
+                                    <span class="weapontier">Tier:&nbsp;<span class="weapontiertext">&nbsp;C&nbsp;</span></span>
+                                    <br>
+                                    <span class="startinghp">Starting HP: <span class="red">35</span></span>
+                                    <br>
+                                    <span class="weapondesc">Fires hitscan bullets with high damage. Takes a while to reload.</span>
+                                </div>
+                                <div class="roguelike-weapon-pick floaty" style="--idx: 2; --anim-delay: 1s; --bordercol: rgba(218, 120, 50, 1); --bgcol: rgba(22, 12, 5, 1)">
+                                    <img class="weaponimg" src="img/weapon/torch.png">
+                                    <span class="weaponname">Torch</span>
+                                    <span class="weapontier">Tier:&nbsp;<span class="weapontiertext">&nbsp;C&nbsp;</span></span>
+                                    <br>
+                                    <span class="startinghp">Starting HP: <span class="red">40</span></span>
+                                    <br>
+                                    <span class="weapondesc">Each hit also applies a small amount of burn.</span>
+                                </div>
+                            </div>
+
+                            <div class="vote-screen">
+                                <span class="votecnt counting"></span>
+                                <span class="votecnt counting"></span>
+                                <span class="votecnt counting"></span>
+                            </div>
+                        </div>
+
+                        <div class="roguelike-screen roguelike-pregame nodisplay">
+                            <div class="rows ballinfo">
+                                <img class="ballicon" src="img/weapon/flintlock.png">
+                                <div class="rows">
+                                    <span class="ballname">Mortimer</span>
+                                    <span class="weapontier">Tier:&nbsp;<span class="weapontiertext">&nbsp;C&nbsp;</span></span>
+                                </div>
+                                <div class="rows ballstats">
+                                    <span class="dmg"   >Damage:      <span class="tot">  6.16</span><span class="nowcontainer nodisplay" style="visibility: hidden;"> <span class="now"></span></span></span>
+                                    <span class="reload">Reload time: <span class="tot">1.588s</span><span class="nowcontainer nodisplay" style="visibility: hidden;"> <span class="now"></span></span></span>
+                                </div>
+                            </div>
+
+                            <br><br>
+
+                            <div class="roguelike-weapon-picks">
+                                <div class="roguelike-weapon-pick floaty" style="--idx: 0; --bordercol: rgba(255, 200, 200, 1); --bgcol: rgba(22, 15, 15, 1)">
+                                    <span class="weaponname">Called Shots</span>
+                                    <br>
+                                    <span class="weapondesc">Each projectile hit increases melee damage by +0.1 and projectile damage by +0.05.</span>
+                                </div>
+                                <div class="roguelike-weapon-pick floaty" style="--idx: 1; --bordercol: rgba(200, 255, 200, 1); --bgcol: rgba(15, 22, 15, 1)">
+                                    <span class="weaponname">Compensator</span>
+                                    <br>
+                                    <span class="weapondesc">Gain an additional bounce every shot fired. Bonus resets on projectile hit.</span>
+                                </div>
+                                <div class="roguelike-weapon-pick floaty" style="--idx: 2; --anim-delay: 1s; --bordercol: rgba(200, 200, 255, 1); --bgcol: rgba(15, 15, 22, 1)">
+                                    <span class="weaponname">Silencer</span>
+                                    <br>
+                                    <span class="weapondesc">Each projectile hit steals 1.5% ultimate charge from the target.</span>
+                                </div>
+                            </div>
+
+                            <div class="vote-screen">
+                                <span class="votecnt counting"></span>
+                                <span class="votecnt counting"></span>
+                                <span class="votecnt counting"></span>
+                            </div>
+                        </div>
+
+                        <div class="roguelike-screen roguelike-postgame-loss nodisplay">
+                            <div class="rows ballinfo">
+                                <img class="ballicon" src="img/weapon/flintlock.png">
+                                <div class="rows">
+                                    <span class="ballname">Mortimer</span>
+                                    <span class="weapontier">Tier:&nbsp;<span class="weapontiertext">&nbsp;C&nbsp;</span></span>
+                                </div>
+                                <div class="rows">
+                                    <span class="leveltextcontainer">
+                                        <span class="sparkle leftsparkle">   </span>
+                                        <span class="leveltext">LV <span class="weaponlevel">1</span></span>
+                                        <span class="sparkle rightsparkle">   </span>
+                                    </span>
+                                    <span class="levelcontainer levelling">
+                                        <span class="sparkle leftsparkle">   </span>
+                                        <span class="levelbar">[######                  ]</span>
+                                        <span class="sparkle rightsparkle">   </span>
+                                    </span>
+                                </div>
+                            </div>
+
+                            <br>
+                            <span class="lowertext">Made it to round <b>10</b>.</span>
+                            <br><br>
+                            <span class="roguelike-loss-text floaty-letters lowertext">The crown remains out of reach...</span>
+                        </div>
+
+                        <div class="roguelike-screen roguelike-postgame nodisplay">
+                            <div class="rows ballinfo">
+                                <img class="ballicon" src="img/weapon/flintlock.png">
+                                <div class="rows">
+                                    <span class="ballname">Mortimer</span>
+                                    <span class="weapontier">Tier:&nbsp;<span class="weapontiertext">&nbsp;C&nbsp;</span></span>
+                                </div>
+                                <div class="rows">
+                                    <span class="leveltextcontainer">
+                                        <span class="sparkle leftsparkle">   </span>
+                                        <span class="leveltext">LV <span class="weaponlevel">1</span></span>
+                                        <span class="sparkle rightsparkle">   </span>
+                                    </span>
+                                    <span class="levelcontainer levelling">
+                                        <span class="sparkle leftsparkle">   </span>
+                                        <span class="levelbar">[######                  ]</span>
+                                        <span class="sparkle rightsparkle">   </span>
+                                    </span>
+                                </div>
+                                <div class="rows ballstats">
+                                    <span class="dmg"   >Damage:      <span class="tot"></span><span class="nowcontainer" style="visibility: hidden;"> <span class="now"></span></span></span>
+                                    <span class="reload">Reload time: <span class="tot"></span><span class="nowcontainer" style="visibility: hidden;"> <span class="now"></span></span></span>
+                                </div>
+                            </div>
+
+                            <div class="roguelike-weapon-picks nodisplay">
+                                <!-- Special -->
+                                <!-- <div class="roguelike-weapon-pick floaty" style="--idx: 0; --bordercol: rgba(255, 240, 240, 1); --bgcol: rgba(22, 20, 20, 1)">
+                                    <span class="weaponname">Deep Pockets</span>
+                                    <br>
+                                    <span class="weapondesc">Gain +1 max ammo per 10 levels.</span>
+                                </div>
+                                <div class="roguelike-weapon-pick floaty" style="--idx: 1; --bordercol: rgba(240, 255, 240, 1); --bgcol: rgba(20, 22, 20, 1)">
+                                    <span class="weaponname">Erudite Disposition</span>
+                                    <br>
+                                    <span class="weapondesc">+30% bonus XP gained. You will know your next fight during upgrade selection.</span>
+                                </div>
+                                <div class="roguelike-weapon-pick floaty" style="--idx: 2; --anim-delay: 1s; --bordercol: rgba(240, 240, 255, 1); --bgcol: rgba(20, 20, 22, 1)">
+                                    <span class="weaponname">Exercise Routines</span>
+                                    <br>
+                                    <span class="weapondesc">+1 max HP per level, +0.1 projectile damage per level.</span>
+                                </div> -->
+                                <!-- Normal -->
+                                <div class="roguelike-weapon-pick floaty" style="--idx: 0; --bordercol: rgba(255, 200, 200, 1); --bgcol: rgba(22, 15, 15, 1)">
+                                    <span class="weaponname">Called Shots</span>
+                                    <br>
+                                    <span class="weapondesc">Each projectile hit increases melee damage by +0.1 and projectile damage by +0.05.</span>
+                                </div>
+                                <div class="roguelike-weapon-pick floaty" style="--idx: 1; --bordercol: rgba(200, 255, 200, 1); --bgcol: rgba(15, 22, 15, 1)">
+                                    <span class="weaponname">Compensator</span>
+                                    <br>
+                                    <span class="weapondesc">Gain an additional bounce every shot fired. Bonus resets on projectile hit.</span>
+                                </div>
+                                <div class="roguelike-weapon-pick floaty" style="--idx: 2; --anim-delay: 1s; --bordercol: rgba(200, 200, 255, 1); --bgcol: rgba(15, 15, 22, 1)">
+                                    <span class="weaponname">Silencer</span>
+                                    <br>
+                                    <span class="weapondesc">Each projectile hit steals 1.5% ultimate charge from the target.</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="event-roguelike-aux-menu behind-canvases withborder nodisplay">
+                        <div class="nextdisplay faded">
+                            <span class="nexttitle">NEXT:</span>
+                            <span class="nextballname">SORD</span>
+                            <span class="nextballlevel">lv.40</span>
+                            <span class="nexttier">Tier: <span class="nexttiertext">&nbsp;A&nbsp;</span></span>
+                            <span class="nextdesc">Deals more damage and rotates faster after every strike.</span>
+                        </div>
                     </div>
 
                     <div class="campaign behind-canvases withborder">
@@ -309,6 +528,7 @@
                                         <span class="level">LV 1</span>
                                     </div>
                                     <span class="tier">Tier:&nbsp;<span class="tiertext">&nbsp;A&nbsp;</span>&nbsp;</span>
+                                    <span class="ults-enabled" style="color: yellow">Ultimates enabled!</span>
                                     <div class="action-buttons">
                                         <span class="clickable info" onclick="show_gambling_info_popup(0)">More info</span>
                                     </div>
@@ -341,6 +561,7 @@
                                         <span class="level">LV 1</span>
                                     </div>
                                     <span class="tier">Tier:&nbsp;<span class="tiertext">&nbsp;A&nbsp;</span>&nbsp;</span>
+                                    <span class="ults-enabled" style="color: yellow">Ultimates enabled!</span>
                                     <div class="action-buttons">
                                         <span class="clickable info" onclick="show_gambling_info_popup(1)">More info</span>
                                     </div>
@@ -497,14 +718,26 @@
                 </div>
                 <span class="tier">Tier:&nbsp;<span class="tiertext">&nbsp;A&nbsp;</span>&nbsp;</span>
                 <span class="desc">Description</span>
-                <div class="stat-item onlevelup noflex">
-                    <span class="minititle">LEVEL UP</span>
-                    <span class="content">On level up... who knows</span>
-                </div>
+                <div class="stat-boxes-container">
+                    <div class="stat-box stat-item onlevelup noflex">
+                        <span class="minititle">LEVEL UP</span>
+                        <span class="content">On level up... who knows</span>
+                    </div>
 
-                <div class="stat-item awakened noflex">
-                    <span class="minititle">AWAKEN (lv. 100)</span>
-                    <span class="content">On awaken... who knows</span>
+                    <div class="stat-box stat-item awakened noflex">
+                        <span class="minititle">AWAKEN (lv. 100)</span>
+                        <span class="content">On awaken... who knows</span>
+                    </div>
+
+                    <div class="stat-box stat-item ultimate noflex">
+                        <span class="minititle">ULTIMATE</span>
+                        <span class="content">On ultimate... who knows</span>
+                    </div>
+
+                    <div class="stat-box stat-item ultimatelevelup noflex">
+                        <span class="minititle">ULT.LEVEL UP</span>
+                        <span class="content">On ult.levelup... who knows</span>
+                    </div>
                 </div>
                 <div class="action-buttons">
                     <span class="clickable ok" onclick="close_gambling_info_popup()">OK</span>
@@ -526,14 +759,26 @@
                     </div>
                 </div>
                 <span class="desc">Description</span>
-                <div class="stat-item onlevelup noflex">
-                    <span class="minititle">LEVEL UP</span>
-                    <span class="content">On level up... who knows</span>
-                </div>
+                <div class="stat-boxes-container">
+                    <div class="stat-box stat-item onlevelup noflex">
+                        <span class="minititle">LEVEL UP</span>
+                        <span class="content">On level up... who knows</span>
+                    </div>
 
-                <div class="stat-item awakened noflex">
-                    <span class="minititle">AWAKEN (lv. 100)</span>
-                    <span class="content">On awaken... who knows</span>
+                    <div class="stat-box stat-item awakened noflex">
+                        <span class="minititle">AWAKEN (lv. 100)</span>
+                        <span class="content">On awaken... who knows</span>
+                    </div>
+
+                    <div class="stat-box stat-item ultimate noflex">
+                        <span class="minititle">ULTIMATE</span>
+                        <span class="content">On ultimate... who knows</span>
+                    </div>
+
+                    <div class="stat-box stat-item ultimatelevelup noflex">
+                        <span class="minititle">ULT.LEVEL UP</span>
+                        <span class="content">On ult.levelup... who knows</span>
+                    </div>
                 </div>
                 <div class="action-buttons">
                     <span class="clickable ok" onclick="close_campaign_info_popup()">OK</span>
@@ -603,14 +848,26 @@
 
                 <span class="spacer hidden">&nbsp;</span>
 
-                <div class="stat-item onlevelup noflex">
-                    <span class="minititle">LEVEL UP</span>
-                    <span class="content">On level up... who knows</span>
-                </div>
+                <div class="stat-boxes-container">
+                    <div class="stat-box stat-item onlevelup noflex">
+                        <span class="minititle">LEVEL UP</span>
+                        <span class="content">On level up... who knows</span>
+                    </div>
 
-                <div class="stat-item awakened noflex">
-                    <span class="minititle">AWAKEN (lv. 100)</span>
-                    <span class="content">On awaken... who knows</span>
+                    <div class="stat-box stat-item awakened noflex">
+                        <span class="minititle">AWAKEN (lv. 100)</span>
+                        <span class="content">On awaken... who knows</span>
+                    </div>
+
+                    <div class="stat-box stat-item ultimate noflex">
+                        <span class="minititle">ULTIMATE</span>
+                        <span class="content">On ultimate... who knows</span>
+                    </div>
+
+                    <div class="stat-box stat-item ultimatelevelup noflex">
+                        <span class="minititle">ULT.LEVEL UP</span>
+                        <span class="content">On ult.levelup... who knows</span>
+                    </div>
                 </div>
             </div>
 
@@ -621,6 +878,16 @@
                 <span class="spc">&nbsp;</span>
                 <span class="clickable cancel" onclick="cancel_campaign_selection_button()">Cancel</span>
             </div>
+        </div>
+
+        <div id="game_superlazyload_popup" class="popup superlazyload-popup nodisplay">
+            <span class="title">Loading music. Please wait...</span>
+            <br>
+            <span class="num-left">(1 left)</span>
+            <br>
+            <button class="skip-loading-button" onclick="skip_superlazy_pause()">Skip loading</button>
+            <span class="skip-loading-tip">Music will still load in the background.</span>
+            <span class="skip-loading-tip">Music files won't play until they're loaded.</span>
         </div>
 
         <div id="sandbox_load_replays" class="popup sandbox-load-replays nodisplay">
@@ -650,11 +917,12 @@
                     <span class="desc" id="render_method_desc">Default, fastest rendering mode.</span>
                 </div>
                 <div class="shading option disabled">
-                    <span>Aero ball shading</span>
+                    <span>Aero ball rendering</span>
                     <select id="shading-method" onchange="set_graphics_option('shading', 'shading-method')">
                         <option>Simple</option>
                         <option selected>Vista</option>
                         <option>Spotlight</option>
+                        <option>Jelly</option>
                     </select>
                 </div>
                 <div class="option small shadingsmall">
@@ -668,6 +936,7 @@
                         <option>Vista</option>
                         <option>Parallax grid</option>
                         <option>Macintosh</option>
+                        <option>Alien planet</option>
                     </select>
                 </div>
                 <div class="option small">
@@ -742,6 +1011,8 @@
                 <span class="clickable info" onclick="set_preset(2)">Grid</span>
                 <span class="spc">&nbsp;</span>
                 <span class="clickable info" onclick="set_preset(3)">Macintosh</span>
+                <span class="spc">&nbsp;</span>
+                <span class="clickable info" onclick="set_preset(4)">Jelly</span>
             </div>
             <br>
             <div class="action-buttons">
@@ -800,11 +1071,17 @@
 
             <span class="spacer hidden">&nbsp;</span>
 
-            <div class="slide-supercontainer">
-                <div class="slidecontainer">
-                    <input style="--col: red" type="range" min="1" max="100" value="1" class="slider" id="ball_level" oninput="update_ball_selection_level()">
+            <div class="slide-supersupercontainer cols">
+                <span class="button" onclick="mod_selected_ball_level(-100)"><<</span>
+                <span class="button" onclick="mod_selected_ball_level(-1)"><-</span>
+                <div class="slide-supercontainer">
+                    <div class="slidecontainer">
+                        <input style="--col: red" type="range" min="1" max="100" value="1" class="slider" id="ball_level" oninput="update_ball_selection_level()">
+                    </div>
+                    <span class="ball-level-number">Level <span id="ball_level_number">1</span></span>
                 </div>
-                <span class="ball-level-number">Level <span id="ball_level_number">1</span></span>
+                <span class="rs button" onclick="mod_selected_ball_level(1)">-></span>
+                <span class="rs button" onclick="mod_selected_ball_level(100)">>></span>
             </div>
 
             <span class="spacer hidden">&nbsp;</span>
@@ -831,14 +1108,26 @@
 
                 <span class="spacer hidden">&nbsp;</span>
 
-                <div class="stat-item onlevelup noflex">
-                    <span class="minititle">LEVEL UP</span>
-                    <span class="content">On level up... who knows</span>
-                </div>
+                <div class="stat-boxes-container">
+                    <div class="stat-box stat-item onlevelup noflex">
+                        <span class="minititle">LEVEL UP</span>
+                        <span class="content">On level up... who knows</span>
+                    </div>
 
-                <div class="stat-item awakened noflex">
-                    <span class="minititle">AWAKEN (lv. 100)</span>
-                    <span class="content">On awaken... who knows</span>
+                    <div class="stat-box stat-item awakened noflex">
+                        <span class="minititle">AWAKEN (lv. 100)</span>
+                        <span class="content">On awaken... who knows</span>
+                    </div>
+
+                    <div class="stat-box stat-item ultimate noflex">
+                        <span class="minititle">ULTIMATE</span>
+                        <span class="content">On ultimate... who knows</span>
+                    </div>
+
+                    <div class="stat-box stat-item ultimatelevelup noflex">
+                        <span class="minititle">ULT.LEVEL UP</span>
+                        <span class="content">On ult.levelup... who knows</span>
+                    </div>
                 </div>
             </div>
             
@@ -939,6 +1228,8 @@
 
     <script src="balls_balls_campaign_lowtier.js?v=08"></script>
     <script src="balls_balls_campaign_hightier.js?v=09"></script>
+    
+    <script src="balls_balls_irregular.js?v=00"></script>
 
     <script src="balls_objects.js?v=01"></script>
 
@@ -952,6 +1243,8 @@
     <script src="balls_campaign.js?v=10"></script>
 
     <script src="balls_mysterious_powers.js?v=06"></script>
+
+    <script src="balls_roguelike.js?v=00"></script>
 
 	<script src="../shared/js/playtime.js?v=01"></script>
 

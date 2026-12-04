@@ -614,6 +614,27 @@ button.sandbox-ball-random {
   pointer-events: all;
 }
 
+.superlazyload-popup {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-direction: column;
+
+  font-size: 2vmin;
+}
+
+.superlazyload-popup .skip-loading-button {
+  font-size: 2vmin;
+  margin-bottom: 1vmin;
+
+  padding: 0.5vmin;
+}
+
+.superlazyload-popup .skip-loading-tip {
+  font-size: 1.5vmin;
+  color: #aaa;
+}
+
 .sandbox-load-replays {
   display: flex;
   justify-content: center;
@@ -738,7 +759,7 @@ button.sandbox-ball-random {
   max-height: 95vh;
   overflow-y: auto;
 
-  max-width: 80vmin;
+  max-width: 90vmin;
 
   font-size: 2vmin;
 }
@@ -793,7 +814,7 @@ button.sandbox-ball-random {
 }
 
 .small-ball-grid {
-  --num: 3;
+  --num: 4;
 }
 
 .skin-select {
@@ -819,6 +840,10 @@ button.sandbox-ball-random {
   
   cursor: pointer;
   user-select: none;
+
+  --ball-accent-col: transparent;
+  background-color: var(--ball-accent-col);
+  box-shadow: inset 0 0 0 1px var(--ball-border-col);
 }
 
 .small-ball-grid .ballicon, .generic-icon {
@@ -957,6 +982,59 @@ button.sandbox-ball-random {
   height: 4vmin;
 }
 
+.stat-boxes-container {
+  display: flex;
+  flex-direction: row;
+  
+  gap: 1vmin;
+}
+
+.stat-boxes-container .stat-box {
+  height: 11vmin;
+  padding: 0.5vmin;
+
+  display: flex;
+  flex-direction: column;
+
+  flex-grow: 1;
+  flex-basis: 50%;
+}
+
+.stat-boxes-container .stat-box .minititle {
+  width: stretch;
+  text-align: center;
+  margin-bottom: 0.25vmin;
+
+  padding-left: 1vmin;
+  padding-right: 1vmin;
+  text-wrap: nowrap;
+}
+
+.onlevelup {
+  border: 1px solid #080;
+  background-color: #010;
+}
+
+.awakened {
+  border: 1px solid #808;
+  background-color: #101;
+}
+
+.ultimate {
+  border: 1px solid #800;
+  background-color: #100;
+}
+
+.ultimatelevelup {
+  border: 1px solid #880;
+  background-color: #110;
+}
+
+.stat-box.locked {
+  border: 1px solid #888;
+  background-color: #111;
+}
+
 .onlevelup .minititle {
   background-color: #060;
 }
@@ -965,7 +1043,15 @@ button.sandbox-ball-random {
   background-color: #606;
 }
 
-.awakened.locked {
+.ultimate .minititle {
+  background-color: #600;
+}
+
+.ultimatelevelup .minititle {
+  background-color: #660;
+}
+
+.stat-box.locked {
   color: #555;
 }
 
@@ -973,14 +1059,54 @@ button.sandbox-ball-random {
   background-color: #303;
 }
 
+.ultimate.locked .minititle {
+  background-color: #300;
+}
+
+.ultimatelevelup.locked .minititle {
+  background-color: #330;
+}
+
+.generic-ball-selector .slide-supersupercontainer {
+  display: flex;
+  flex-direction: row;
+
+  align-items: center;
+
+  width: stretch;
+  margin-left: 8px;
+  margin-right: 8px;
+}
+
+.generic-ball-selector .slide-supersupercontainer>.button {
+  padding-left: 4px;
+  padding-right: 4px;
+
+  font-size: 1.5vmin;
+}
+
+.generic-ball-selector .slide-supersupercontainer>.rs.button {
+  margin-right: 0;
+  margin-left: 1vmin;
+}
+
+.generic-ball-selector .slide-supersupercontainer>* {
+  flex-grow: 0;
+  flex-shrink: 1;
+
+  text-wrap: nowrap;
+}
+
 .generic-ball-selector .slide-supercontainer {
   display: flex;
   flex-direction: column;
 
+  flex-grow: 1;
+  flex-shrink: 0;
+
   justify-content: center;
   align-items: center;
 
-  width: 100%;
   --col: white;
 }
 
@@ -1174,7 +1300,7 @@ button.sandbox-ball-random {
   background-clip: text;
 }
 
-.mysterious-powers-warning {
+.mysterious-powers-warning, .floaty-letters {
   opacity: 1;
   transition: opacity 0.5s linear;
 
@@ -1182,6 +1308,8 @@ button.sandbox-ball-random {
 
   display: flex;
   flex-direction: row;
+
+  white-space: pre;
 }
 
 .ultimates-prompt {
@@ -1213,7 +1341,7 @@ button.sandbox-ball-random {
   }
 }
 
-.mysterious-powers-warning span {
+.mysterious-powers-warning span, .floaty-letters span {
   animation-name: floaty-letters;
   animation-duration: 1.5s;
   animation-delay: calc(sibling-index()*(2s / sibling-count()));
@@ -1221,13 +1349,15 @@ button.sandbox-ball-random {
   animation-direction: alternate;
   animation-timing-function: ease-in-out;
 
-  background-image: linear-gradient(#f88, #f33);
-  color: transparent;
-  background-clip: text;
-
   white-space: pre;
 
   transform: translateY(round(calc(var(--letter-h) * 1vmin), 1px));
+}
+
+.mysterious-powers-warning span {
+  background-image: linear-gradient(#f88, #f33);
+  color: transparent;
+  background-clip: text;
 }
 
 .faded {
@@ -1397,8 +1527,8 @@ button.sandbox-ball-random {
 }
 
 .generic-ball-extra-info {
-  max-width: 50vmin;
-  min-width: 50vmin;
+  max-width: 90vmin;
+  min-width: 90vmin;
 }
 
 .gambling-container .money {
@@ -1531,8 +1661,8 @@ button.sandbox-ball-random {
 }
 
 .campaign-ball-selector {
-  max-width: 80vmin;
-  min-width: 80vmin;
+  max-width: 90vmin;
+  min-width: 90vmin;
 }
 
 .campaign-ball-info {
@@ -1630,6 +1760,338 @@ button.sandbox-ball-random {
 
   z-index: 100;
 }
+
+.event-roguelike-menu {
+  background-color: #000;
+  z-index: 10;
+}
+
+.roguelike-screen {
+  display: flex;
+  flex-direction: column;
+}
+
+.roguelike-starter .maintitle {
+  font-size: 22px;
+  text-align: center;
+}
+
+.roguelike-starter .weaponname {
+  font-size: 18px;
+}
+
+.roguelike-starter {
+  font-size: 14px;
+}
+
+.roguelike-weapon-picks {
+  display: flex;
+  flex-direction: row;
+
+  justify-content: center;
+
+  gap: 16px;
+}
+
+@property --hmul {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}
+
+@keyframes hfloat {
+  from {--hmul: 0}
+  to {--hmul: 1}
+}
+
+@property --anim-progress {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}
+
+@keyframes generic_anim {
+  from {--anim-progress: 0}
+  to {--anim-progress: 1}
+}
+
+.floaty:not(.selected) {
+    --anim-time: 2s;
+    --idx: 0;
+    --cnt_total: 2;
+
+    animation-composition: add;
+    animation: var(--anim-time) ease-in-out calc(var(--anim-time) * var(--idx) / var(--cnt_total));
+    animation-name: hfloat;
+    animation-iteration-count: infinite;
+    animation-direction: alternate;
+
+    --hmul: 0;
+    --maxh: -8px;
+    --minh: -0px;
+    --diffh: calc(var(--maxh) - var(--minh));
+
+    --hadd: 0px;
+    --hmod: calc(var(--hadd) + (var(--minh) + (var(--diffh) * var(--hmul))));
+
+    --wmod: 0px;
+    transform: translate(round(var(--wmod), 1px), round(var(--hmod), 1px));
+}
+
+.roguelike-weapon-pick {
+  --bgcol: #010;
+  --bordercol: #0c0;
+
+  display: flex;
+  flex-direction: column;
+
+  padding: 8px;
+  background-color: var(--bgcol);
+  border: 1px solid var(--bordercol);
+
+  box-shadow: var(--bordercol) 0px 3px 0px;
+
+  min-width: 128px;
+  max-width: 128px;
+}
+
+@keyframes picked_flash {
+  from {--bgcol: #111; --bordercol: #fff}
+  to {}
+}
+
+.roguelike-weapon-pick.selected {
+  animation: 0.1s linear picked_flash;
+  animation-iteration-count: 20;
+
+  box-shadow: unset;
+
+  transform: translateY(4px);
+}
+
+.roguelike-weapon-pick .weaponimg {
+  border: 1px solid var(--bordercol);
+
+  margin-bottom: 8px;
+}
+
+.roguelike-weapon-pick .weaponname {
+  font-weight: bold;
+}
+
+.plaao-speak-container {
+  position: absolute;
+
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+
+  left: 64px;
+  top: 415px;
+
+  width: 400px;
+}
+
+.plaao-speak-container .plaao {
+  height: 150px;
+}
+
+.plaao-speak-container .dialogbox {
+  border: 1px solid white;
+  background-color: #010;
+
+  color: white;
+  padding: 8px;
+
+  height: fit-content;
+
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+}
+
+@keyframes plaao_bounce {
+  0% {--anim-progress: 0}
+  5% {--anim-progress: -0.075}
+  100% {--anim-progress: 0}
+}
+
+@keyframes bounceout {
+  0% {--anim-progress: -0.8}
+  25% {--anim-progress: -0.9}
+  100% {--anim-progress: 1.5}
+}
+
+@keyframes bouncein {
+  0% {--anim-progress: 1}
+  75% {--anim-progress: -0.9}
+  100% {--anim-progress: -0.8}
+}
+
+.plaao-speak-container.bounceout {
+  animation: bounceout 0.5s ease-out;
+  animation-fill-mode: forwards;
+
+  transform: translateY(calc(var(--anim-progress) * 128px));
+}
+
+.plaao-speak-container.bouncein {
+  animation: bouncein 0.5s ease-out;
+  animation-fill-mode: forwards;
+
+  transform: translateY(calc(var(--anim-progress) * 128px));
+}
+
+.plaao-speak-container .plaao.bounce {
+  animation: plaao_bounce 0.1s ease-in-out;
+  animation-fill-mode: forwards;
+
+  transform: translateY(calc(var(--anim-progress) * 128px));
+}
+
+.roguelike-screen .ballinfo {
+  gap: 8px;
+  align-items: center;
+}
+
+.roguelike-screen .ballname {
+  font-size: 22px;
+}
+
+.roguelike-screen .weapontier {
+  font-size: 14px;
+}
+
+.roguelike-screen .levelcontainer {
+  display: flex;
+  flex-direction: row;
+}
+
+.roguelike-screen .levelcontainer.levelling {
+  color: #bfb;
+}
+
+.roguelike-screen .sparkle {
+  white-space: pre;
+}
+
+.roguelike-screen .levelbar {
+  white-space: pre;
+}
+
+.roguelike-screen .ballicon {
+  border: 1px solid white;
+
+  width: 128px;
+  height: 128px;
+}
+
+.roguelike-screen .leveltext {
+  align-self: center;
+}
+
+.roguelike-screen .ballinfo .ballstats {
+  white-space: pre;
+}
+
+.roguelike-screen .nowcontainer {
+  color: #afa;
+}
+
+.roguelike-pregame .vote-screen {
+  display: flex;
+  justify-content: space-between;
+
+  gap: 16px;
+
+  margin-top: 16px;
+}
+
+.roguelike-pregame .votecnt {
+  text-align: left;
+  word-wrap: break-word;
+
+  white-space: pre-wrap;
+
+  min-width: 128px;
+  max-width: 128px;
+
+  min-height: 100px;
+}
+
+.roguelike-pregame .votecnt.counting {
+  color: yellow;
+}
+
+.event-roguelike-aux-menu {
+  z-index: 20;
+}
+
+.event-roguelike-aux-menu .nextdisplay {
+  display: flex;
+  flex-direction: column;
+  width: 150px;
+  background-color: black;
+  border: 1px solid white;
+  padding: 8px;
+  /* margin-left: 60%; */
+  /* margin-top: 10px; */
+  position: relative;
+  left: 30%;
+  top: -27%;
+
+  transition: opacity 0.5s;
+  opacity: 1;
+}
+
+.event-roguelike-aux-menu .nextdisplay.faded {
+  opacity: 0;
+}
+
+.event-roguelike-aux-menu .nexttitle {
+  font-weight: bold;
+  text-align: center;
+  background-color: #444;
+}
+
+.event-roguelike-aux-menu .nextballname {
+  font-weight: bold;
+  text-align: center;
+}
+
+.event-roguelike-aux-menu .nextballlevel {
+  text-align: center;
+  font-size: 14px;
+}
+
+.event-roguelike-aux-menu .nexttier {
+  text-align: center;
+  font-size: 14px;
+  margin-bottom: 8px;
+}
+
+.event-roguelike-aux-menu .nextdesc {
+  font-size: 14px;
+  color: #ccc;
+}
+
+.roguelike-postgame-loss .lowertext {
+  align-self: center;
+}
+
+.roguelike-loss-text span {
+  background-image: linear-gradient(#aaf, #66f);
+  color: transparent;
+  background-clip: text;
+}
+
+.roguelike-postgame-loss .ballicon {
+  padding: 8px;
+}
+
+/* .roguelike-postgame .roguelike-weapon-pick {
+  height: min-content;
+} */
 
 /*
 bad css is unsalvageable. the only thing you can do is give up :3

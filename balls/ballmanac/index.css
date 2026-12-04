@@ -225,6 +225,14 @@ body {
     color: #fdf;
 }
 
+.ultimate {
+    color: #fdd;
+}
+
+.ultlevelup {
+    color: #ffd;
+}
+
 .infosection .panel {
     padding: 8px;
     margin: 8px;
@@ -233,6 +241,10 @@ body {
     background-color: var(--col3);
 
     transition: opacity 0.1s;
+}
+
+.ball-lore-desc {
+    white-space: pre-wrap;
 }
 
 .ball-info-header {
@@ -355,6 +367,16 @@ body {
 .awaken-label {
     white-space: pre;
     background-color: #606;
+}
+
+.ultimate-label {
+    white-space: pre;
+    background-color: #600;
+}
+
+.ultlevelup-label {
+    white-space: pre;
+    background-color: #660;
 }
 
 .templates, .template {

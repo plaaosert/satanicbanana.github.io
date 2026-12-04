@@ -5,6 +5,7 @@ let selectable_balls = [
     ...additional_selectable_balls,
     ...additional2_selectable_balls,
     ...powered_selectable_balls,
+    ...irregular_selectable_balls,
 ]
 
 let category_to_balls_list = {
@@ -13,6 +14,7 @@ let category_to_balls_list = {
     [CATEGORIES.HIGHTIER]: campaign_high_tier_selectable_balls,
     [CATEGORIES.SILLY]: additional_selectable_balls,
     [CATEGORIES.SILLY2]: additional2_selectable_balls,
+    [CATEGORIES.IRREGULAR]: irregular_selectable_balls,
     [CATEGORIES.POWERED]: powered_selectable_balls,
 }
 

@@ -443,8 +443,11 @@ function update_replays_tab(refresh=false) {
 const REPLAY_BALLS_LISTS = [
     main_selectable_balls,
     additional_selectable_balls,
-    powered_selectable_balls
+    powered_selectable_balls,
+    additional2_selectable_balls,
+    irregular_selectable_balls
 ];
+
 function collapse_replay(replay) {
     // TODO: new game version to make collapse behaviour want to collapse down 999, 1000, 1001, ...
     // instead of 0, 1, 2, ...
@@ -669,6 +672,14 @@ function exit_battle(save_replay=true) {
         run_function_on_match_end = run_function_on_match_end(board);
     }
 
+    if (do_roguelike_postgame) {
+        if (roguelike_failed) {
+            postgame_lose_screen();
+        } else {
+            postgame_screen();
+        }
+    }
+
     replaying = false;
     board = null;
 
@@ -683,7 +694,8 @@ function exit_battle(save_replay=true) {
         document.querySelector("#save_replay_button").disabled = true;
     }
 
-    stop_music();
+    if (!roguelike_failed)
+        stop_music();
 
     if (alternate_stats_rendering_mode) {
         aux_canvas_ctx.clearRect(0, 0, aux_canvas.width, aux_canvas.height);
@@ -933,6 +945,10 @@ function start_game(framespeed, seed, cols, positions, ball_classes, ball_levels
 
         let skipping = searching || document.querySelector("#skip_intro_checkbox").checked;
 
+        if (skipping && document.querySelector("#extend_intro_checkbox").checked) {
+            cutscene_time_stop_dur = 1;
+        }
+
         // set up random seed and framespeed
         board.expected_fps = framespeed;
         board.forced_time_deltas = framespeed == 0 ? 0 : 1000 / framespeed;
@@ -953,7 +969,9 @@ function start_game(framespeed, seed, cols, positions, ball_classes, ball_levels
 
                 board.spawn_ball(ball, positions[index]);
                 if (ball.START_MUSIC) {
-                    play_music(ball.START_MUSIC);
+                    board.set_timer(new Timer(() => {
+                        play_music(ball.START_MUSIC);
+                    }, 0.0001));
                 }
                 
                 ball.set_skin(skins[index]);
@@ -1021,6 +1039,10 @@ function start_game(framespeed, seed, cols, positions, ball_classes, ball_levels
             if (local && screen_open == "sandbox" && extend_end_for_vote) {
                 match_end_timeout = 10 * 1000;
             }
+
+            if (roguelike_failed) {
+                match_end_timeout = 8.7 * 1000;
+            }
             
             render_victory_enabled = true;
         }
@@ -1043,20 +1065,21 @@ function start_game(framespeed, seed, cols, positions, ball_classes, ball_levels
 
         // cache the music if not muted
         if (!muted && starting_fullpause_timeout > 1) {
-            if (AERO_BACKGROUND == AERO_BACKGROUNDS.MACINTOSH) {
-                let index = random_int(0, 3, get_seeded_randomiser(board.random_seed));
-                // index = 1;
-                prepare_lazy_audio(`upusen_${index+1}`);
-            } else if (AERO_BACKGROUND == AERO_BACKGROUNDS.VISTA) {
-                let index = random_int(0, 4, get_seeded_randomiser(board.random_seed));
-                // index = 1;
-                prepare_lazy_audio(`mm_${index+1}`);
-            } else if (AERO_BACKGROUND == AERO_BACKGROUNDS.PARALLAX_GRID) {
-                let idx = random_int(0, dnb_info.length, get_seeded_randomiser(board.random_seed));
-                prepare_lazy_audio(`dnb_${idx}`);
-            } else {
-                prepare_lazy_audio(`2048_${seeded_random_from_array(allowed_2048_songs, get_seeded_randomiser(board.random_seed))}`);
-            }
+            play_appropriate_music(board, false, true);
+            // if (AERO_BACKGROUND == AERO_BACKGROUNDS.MACINTOSH) {
+            //     let index = random_int(0, 3, get_seeded_randomiser(board.random_seed));
+            //     // index = 1;
+            //     prepare_lazy_audio(`upusen_${index+1}`);
+            // } else if (AERO_BACKGROUND == AERO_BACKGROUNDS.VISTA) {
+            //     let index = random_int(0, 4, get_seeded_randomiser(board.random_seed));
+            //     // index = 1;
+            //     prepare_lazy_audio(`mm_${index+1}`);
+            // } else if (AERO_BACKGROUND == AERO_BACKGROUNDS.PARALLAX_GRID) {
+            //     let idx = random_int(0, dnb_info.length, get_seeded_randomiser(board.random_seed));
+            //     prepare_lazy_audio(`dnb_${idx}`);
+            // } else {
+            //     prepare_lazy_audio(`2048_${seeded_random_from_array(allowed_2048_songs, get_seeded_randomiser(board.random_seed))}`);
+            // }
         }
 
         game_paused = false;
@@ -1147,6 +1170,12 @@ function update_awaken_showhide(ballid) {
     }
 }
 
+/**
+ * @param {typeof WeaponBall} ball_proto 
+ * @param {WeaponBall} testball 
+ * @param {number} level 
+ * @param {HTMLElement} ballinfo_elem 
+ */
 function update_ball_info_widget(ball_proto, testball, level, ballinfo_elem) {
     ballinfo_elem.querySelector(".name").textContent = testball.name;
 
@@ -1182,6 +1211,32 @@ function update_ball_info_widget(ball_proto, testball, level, ballinfo_elem) {
             ballinfo_elem.querySelector(".awakened").classList.remove("locked");
         } else {
             ballinfo_elem.querySelector(".awakened").classList.add("locked");
+        }
+    }
+
+    let ult_elem = ballinfo_elem.querySelector(".ultimate");
+    let ultlvlup_elem = ballinfo_elem.querySelector(".ultimatelevelup");
+    if (ult_elem && ultlvlup_elem && testball.ult_cost == -1) {
+        // no ult, hide the elements
+        ult_elem.style.display = "none";
+        ultlvlup_elem.style.display = "none";
+    } else if (ult_elem && ultlvlup_elem) {
+        ult_elem.style.display = "";
+        ult_elem.querySelector(".content").textContent = testball.ult_description;
+
+        if (testball.ult_level_description == "This ball has no levelup effect for their ultimate.") {
+            ultlvlup_elem.style.display = "none";
+        } else {
+            ultlvlup_elem.style.display = "";
+            ultlvlup_elem.querySelector(".content").textContent = testball.ult_level_description;
+        }
+
+        if (document.querySelector("#ultimates_checkbox").checked) {
+            ult_elem.classList.remove("locked");
+            ultlvlup_elem.classList.remove("locked");
+        } else {
+            ult_elem.classList.add("locked");
+            ultlvlup_elem.classList.add("locked");
         }
     }
 
@@ -1265,6 +1320,10 @@ function update_ball_selection_popup() {
             });
 
             new_o.style.color = CATEGORIES_INFO[selected_ball_info[ballid].category].col.lerp(Colour.white, 0.5).css();
+
+            let ac = get_default_col(999, b);
+            new_o.style.setProperty("--ball-accent-col", ac.lerp(new Colour(16, 16, 16), 0.95).css());
+            new_o.style.setProperty("--ball-border-col", ac.lerp(new Colour(16, 16, 16), 0.8).css());
 
             if (selected_ball_info[ballid].name == b.ball_name) {
                 new_o.classList.add("selected");
@@ -1424,6 +1483,18 @@ function update_ball_selection_popup() {
     e2.querySelector("input.slider").value = selected_ball_info[ballid].level + 1;
     // and team for col
     e2.querySelector("input.slider").style.setProperty("--col", get_default_col(selected_ball_info[ballid].team, ball_proto).css());
+}
+
+function mod_selected_ball_level(by) {
+    let ball_proto = selectable_balls.find(t => t.ball_name == selected_ball_info[currently_editing_ballid].name);
+    let testball = create_testball(ball_proto, selected_ball_info[currently_editing_ballid].level);
+    
+    selected_ball_info[currently_editing_ballid].level = Math.max(0, Math.min(
+        selected_ball_info[currently_editing_ballid].level + by,
+        testball.level_limit
+    ));
+    
+    update_ball_selection_popup();
 }
 
 function cancel_selection_button() {
@@ -2039,6 +2110,14 @@ function set_preset(index) {
 
             break;
         }
+
+        case 4: {
+            BALL_RENDERING_METHOD = BALL_RENDERING_METHODS.AERO;
+            AERO_LIGHTING_CONFIG = AERO_LIGHTING_CONFIGS.JELLY;
+            AERO_BACKGROUND = AERO_BACKGROUNDS.ALIEN_PLANET;
+
+            break;
+        }
     }
 
     update_graphics_popup();
@@ -2130,6 +2209,33 @@ function update_graphics_options() {
         document.querySelector(".everything-container").classList.add("depixelate-canvases");
     }
 
+    // Load music!
+    if (!muted) {
+        let prefix = null;
+        if (AERO_BACKGROUND == AERO_BACKGROUNDS.MACINTOSH) {
+            prefix = "upusen_";
+        } else if (AERO_BACKGROUND == AERO_BACKGROUNDS.ALIEN_PLANET) {
+            prefix = "bust_a_move_";
+        } else if (AERO_BACKGROUND == AERO_BACKGROUNDS.VISTA) {
+            prefix = "mm_";
+        } else if (AERO_BACKGROUND == AERO_BACKGROUNDS.PARALLAX_GRID) {
+            prefix = "dnb_";
+        } else {
+            prefix = "2048_";
+        }
+
+        if (prefix) {
+            audio.keys().forEach(k => {
+                if (k.startsWith(prefix)) {
+                    prepare_lazy_audio(k);
+                }
+            })
+        }
+
+        if (board)
+            play_appropriate_music(board, false);
+    }
+
     update_graphics_popup();
 }
 
@@ -2203,6 +2309,8 @@ function get_next_gambling_fight(screen_config) {
     let fight_random_seed = next_fight_index.toString();
     let randomness = get_seeded_randomiser(fight_random_seed);
 
+    let ults = randomness() < 0.5;
+
     let ball1 = seeded_random_from_array(screen_config.ball_pool, randomness);
     let ball1_proto = create_testball(ball1);
     
@@ -2264,7 +2372,18 @@ function get_next_gambling_fight(screen_config) {
 
     let odds = 0.5;
     if (level1 == level2 && (level1 == 0 || level1 == 99) && ball1_index != -1 && ball2_index != -1) {
-        odds = (level1 == 0 ? gambling_normal_wrs : gambling_awakened_wrs)[
+        let list = gambling_normal_wrs;
+        if (ults) {
+            if (level1 == 0)
+                list = gambling_ult_normal_wrs;
+            else
+                list = gambling_ult_awakened_wrs
+        } else {
+            if (level1 != 0)
+                list = gambling_awakened_wrs;
+        }
+        
+        odds = list[
             (ball1_index * selectable_balls_for_random.length) + ball2_index
         ]
     }
@@ -2286,6 +2405,7 @@ function get_next_gambling_fight(screen_config) {
         levels: [level1, level2],
         cols: [default_cols[0], default_cols[3]],
         odds: odds,
+        ults: ults,
     }
 }
 
@@ -2338,6 +2458,12 @@ function update_gambling_screen(match_data) {
             ball, create_testball(ball, level),
             level, ballinfo_elem
         )
+
+        if (match_data.ults) {
+            ballinfo_elem.querySelector(".ults-enabled").style.display = "";
+        } else {
+            ballinfo_elem.querySelector(".ults-enabled").style.display = "none";
+        }
 
         let odds_n = (i == 0 ? match_data.odds : 1 - match_data.odds);
         ballinfo_elem.querySelector(".odds-number").textContent = get_win_from_bet(1, odds_n, false).toFixed(3);
@@ -2455,7 +2581,7 @@ function gambling_display_loop() {
                     [0, 1].map(pid => make_default_player(pid)),
                     ["Default", "Default"],
                     100, gambling_current_match_data.duration, BOARD_SIZE,
-                    false, map_configs["S"]
+                    false, map_configs[gambling_current_match_data.ults ? "SUL" : "S"]
                 )
 
                 gambling_current_match_data = null;
@@ -2555,6 +2681,11 @@ function render_promo_balls_graphic(balls, levels=0) {
         document.querySelector("#fullscreen_canvas3").getContext("2d"),
         balls, levels, BOARD_SIZE * 3
     ) 
+}
+
+function skip_superlazy_pause() {
+    document.getElementById("game_superlazyload_popup").classList.add("nodisplay");
+    user_skipped_superlazy_pause = true;
 }
 
 function is_valid_viewport() {
@@ -2682,27 +2813,27 @@ document.addEventListener("DOMContentLoaded", function() {
                 break;
             }
 
-            case "KeyT": {
-                board.balls[0].speak([
-                    {
-                        text: "hello chat ",
-                        initial_delay: 0,
-                        delay_per_char: 0.1,
-                    },
-                    {
-                        text: "im normal",
-                        initial_delay: 0,
-                        delay_per_char: 0.2,
-                        mods: {
-                            shaking: true
-                        }
-                    },    
-                ], 14, 10)
+            // case "KeyT": {
+            //     board.balls[0].speak([
+            //         {
+            //             text: "hello chat ",
+            //             initial_delay: 0,
+            //             delay_per_char: 0.1,
+            //         },
+            //         {
+            //             text: "im normal",
+            //             initial_delay: 0,
+            //             delay_per_char: 0.2,
+            //             mods: {
+            //                 shaking: true
+            //             }
+            //         },    
+            //     ], 14, 10)
 
-                cutscene_time_stop_dur = 100;
+            //     cutscene_time_stop_dur = 100;
                 
-                break;
-            }
+            //     break;
+            // }
 
             case "Digit1": {
                 exit_battle(false);
@@ -2729,6 +2860,11 @@ document.addEventListener("DOMContentLoaded", function() {
                 break;
             }
 
+            case "Digit6": {
+                set_preset(4);
+                break;
+            }
+
             case "Space":
                 toggle_pause_simulation();
                 break;
@@ -2737,21 +2873,25 @@ document.addEventListener("DOMContentLoaded", function() {
             case "ArrowLeft":
             case "KeyA":
                 mysterious_powers_indexmod = -1;
+                rotdeg -= 15;
                 break;
 
             case "ArrowRight":
             case "KeyD":
                 mysterious_powers_indexmod = 1;
+                rotdeg += 15;
                 break;
             
             case "ArrowUp":
             case "KeyW":
                 mysterious_powers_powermod = 1;
+                scaleamt += 0.25;
                 break;
             
             case "ArrowDown":
             case "KeyS":
                 mysterious_powers_powermod = -1;
+                scaleamt -= 0.25;
                 break;
         }
 
@@ -2813,6 +2953,8 @@ document.addEventListener("DOMContentLoaded", function() {
             clearInterval(interval);
             
             fully_loaded = true;
+
+            update_graphics_options();
 
             handle_resize();
             game_loop();
@@ -3011,13 +3153,24 @@ document.addEventListener("DOMContentLoaded", function() {
     randomise_ball_info("ball2", "random-ball");
 
     if (local && true) {
-        selected_ball_info['ball1'].name = "Drill";
-        selected_ball_info['ball2'].name = "Wrench";
+        selected_ball_info['ball1'].name = "Needle";
+        // selected_ball_info['ball2'].name = "Nuke";
         // STARTING_HP = 10000;
-        // selected_ball_info['ball1'].level = 99;
-        // selected_ball_info['ball2'].level = 99;
+        // selected_ball_info['ball1'].level = 7;
+        // selected_ball_info['ball2'].level = 2;
 
-        document.querySelector("#ultimates_checkbox").checked = true;
+        if (lock_roguelike_level) {
+            selected_ball_info['ball1'].name = "Flintlock";
+            selected_ball_info['ball2'].name = "SORD";
+            selected_ball_info['ball1'].level = level_start;
+            selected_ball_info['ball2'].level = 39;
+            document.querySelector("#ultimates_checkbox").checked = true;
+        }
+
+        // selected_ball_info['ball1'].level = 99;
+        // selected_ball_info['ball1'].name = "Lead-Ununennium";
+        // selected_ball_info['ball2'].name = "SORD";
+        // document.querySelector("#ultimates_checkbox").checked = true;
     }
 
     // force ball in slot 1 and slot 2
@@ -3084,7 +3237,7 @@ document.addEventListener("DOMContentLoaded", function() {
     
     switch_game_layout("sandbox");
 
-    if (window.location.href.startsWith("file://")) {
+    if (local && !do_roguelike_postgame) {
         document.querySelector("#skip_intro_checkbox").checked = true;
     }
 
@@ -3143,7 +3296,7 @@ document.addEventListener("DOMContentLoaded", function() {
         set_new_tournament(user_player, campaign_cur_date + 3, test_tournament);
         layout_tournament_screen();
 
-        console.log(current_tournament_info.players[0].ball_inventory[0]);
+        // console.log(current_tournament_info.players[0].ball_inventory[0]);
 
         document.querySelector(".campaign-button.button.modeswitch.nodisplay").classList.remove("nodisplay");
     
@@ -3156,6 +3309,11 @@ document.addEventListener("DOMContentLoaded", function() {
     document.querySelectorAll(".fullscreen-canvas").forEach(e => e.height = window.innerHeight);
 
     window.requestAnimationFrame(gambling_display_loop);
+
+    set_preset(4);
+    // setTimeout(_ => {
+    //     document.querySelector("#ball1_info_container .edit-button").click();
+    // }, 100);
 })
 
 // entity_sprites late setup
@@ -3219,7 +3377,7 @@ let ball2_index = 0;
 let ball1_start_level = 1;
 let ball2_start_level = 1;
 
-let ball_index_max = 19;
+let ball_index_max = selectable_balls_for_random.length;
 
 let win_matrix = [];
 selectable_balls_for_random.forEach(_ => win_matrix.push(new Array(selectable_balls_for_random.length).fill(0)));

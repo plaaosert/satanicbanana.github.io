@@ -1273,12 +1273,12 @@ class GamblerBall extends WeaponBall {
 
 
 class NotSoSuperDaggerBall extends WeaponBall {
-    static ball_name = "not so super dagger";
+    static ball_name = "not super dagger";
 
     constructor(board, mass, radius, colour, bounce_factor, friction_factor, player, level, reversed) {
         super(board, mass, radius, colour, bounce_factor, friction_factor, player, level, reversed);
     
-        this.name = "not so super dagger";
+        this.name = "not super dagger";
         this.description_brief = "Same as dagger but with 5 daggers that all function independently.";
         this.level_description = "Same as dagger.";
         this.max_level_description = "Same as dagger... shudders";
@@ -3435,6 +3435,304 @@ class ShapeshifterBall extends WeaponBall {
     }
 }
 
+class ShotgungunBall extends WeaponBall {
+    static ball_name = "Shotgungun";
+
+    constructor(board, mass, radius, colour, bounce_factor, friction_factor, player, level, reversed) {
+        super(board, mass, radius, colour, bounce_factor, friction_factor, player, level, reversed);
+    
+        this.name = "Shotgungun";
+        this.description_brief = "Shoots shotguns that fire high-spread bullets which cannot be parried. Each shot knocks back the shooter.";
+
+        this.max_level_description = "Becomes Shotgungungun.";
+
+        this.quote = "Look out for Shotgungungun.";
+        if (this.level >= AWAKEN_LEVEL) {
+            this.quote = "There is no Shotgungungungun.";
+        }
+
+        this.default_colour = Colour.from_hex("#ffe0b6")
+
+        this.tier = TIERS.S;
+        if (this.level >= AWAKEN_LEVEL) {
+            this.tier = TIERS.X;
+        }
+
+        this.category = CATEGORIES.SILLY2;
+        this.tags = [
+            TAGS.RANGED,
+            TAGS.OFFENSIVE,
+            TAGS.HITSCAN,
+            TAGS.CAN_AWAKEN
+        ];
+
+        this.entry_animation = "snipe";
+        this.entry_animation_offset = ANIMATION_STANDARD_DATA[this.entry_animation].offset;
+        this.entry_animation_keyframes = ANIMATION_STANDARD_DATA[this.entry_animation].keyframes;
+
+        this.weapon_data = [
+            new BallWeapon(1, "shotgun", [
+                {pos: new Vector2(32, 64), radius: 12},
+                {pos: new Vector2(48, 64), radius: 12},
+            ]),
+        ];
+
+        this.firing_offsets = [
+            new Vector2(90, -12),
+        ]
+
+        this.proj_damage_base = 3 + (this.level * 0.03);
+        this.speed_base = 80;
+
+        this.width_range = [12, 20];
+
+        this.shot_cooldown_max = 1.4;
+        this.shot_cooldown = this.shot_cooldown_max;
+
+        this.num_bullets = 10;
+        if (this.level >= AWAKEN_LEVEL) {
+            this.num_bullets = 8;
+        }
+
+        this.bullet_spread = deg2rad(25);
+    }
+
+    recoil_movement() {
+        let new_angle = this.weapon_data[0].angle;
+        let diff_vec = new Vector2(-1, 0).rotate(new_angle);
+        let share = 0.8;
+
+        let diff_add = diff_vec.mul(share);
+
+        let this_mag = this.velocity.magnitude();
+
+        if (this_mag != 0) {
+            let new_this_velocity = this.velocity.div(this_mag).mul(1 - share).add(diff_add).normalize().mul(this_mag)
+
+            this.set_velocity(new_this_velocity);
+        }
+    }
+
+    weapon_step(board, time_delta) {
+        if (this.level >= AWAKEN_LEVEL) {
+            this.name = "Shotgungungun";
+        }
+
+        // rotate the weapon
+        this.rotate_weapon(0, this.speed_base * time_delta);
+
+        this.shot_cooldown -= time_delta;
+
+        if (this.shot_cooldown < 0) {
+            this.shot_cooldown = this.shot_cooldown_max;
+
+            // schut
+            let firing_offset = this.firing_offsets[0].mul(this.weapon_data[0].size_multiplier).rotate(this.weapon_data[0].angle);
+            let fire_pos = this.position.add(firing_offset);
+
+            for (let i=0; i<this.num_bullets; i++) {
+                let shot_angle = this.weapon_data[0].angle + random_float(
+                    -this.bullet_spread, this.bullet_spread, this.board.random
+                );
+
+                board.spawn_projectile(
+                    new ShotgungunProjectile(
+                        this.board, this, 0, fire_pos,
+                        this.proj_damage_base, 1, Vector2.forward.rotate(shot_angle),
+                        random_float(3000, 8000, this.board.random),
+                        this.board.gravity, this.board.random() < 0.5,
+                        random_float(0.3, 0.5, this.board.random),
+                        this.level >= AWAKEN_LEVEL ? 2 : 1
+                    ), fire_pos
+                )
+            }
+
+            this.recoil_movement();
+            
+            let snd_rand = Math.floor(this.independent_random() * 3);
+            play_audio(["shotgun", "shotgun", "shotgun3"][snd_rand], 0.2);
+        }
+    }
+
+    hit_other(other, with_weapon_index) {
+        return super.hit_other(other, with_weapon_index, 1);
+    }
+
+    hit_other_with_projectile(other, with_projectile) {
+        let result = super.hit_other_with_projectile(other, with_projectile);
+
+        return result;
+    }
+
+    render_stats(canvas, ctx, x_anchor, y_anchor, sizedown) {
+        this.start_writing_desc(ctx, x_anchor, y_anchor, sizedown);
+
+        this.write_desc_line(
+            `Significant self-knockback on each shot.`
+        )
+        this.write_desc_line(
+            `Bullet damage: ${this.proj_damage_base.toFixed(2)}`
+        )
+        this.write_desc_line(
+            `Gun rotation speed: ${this.speed_base.toFixed(0)} deg/s`
+        )
+        this.write_desc_line(
+            `Bullet count: ${this.num_bullets}`
+        )
+    }
+}
+
+
+class NukeBall extends WeaponBall {
+    static ball_name = "Nuke";
+
+    constructor(board, mass, radius, colour, bounce_factor, friction_factor, player, level, reversed) {
+        super(board, mass, radius, colour, bounce_factor, friction_factor, player, level, reversed);
+    
+        this.name = "Nuke";
+        this.description_brief = "Explodes after 60 seconds, dealing overwhelming damage to everything. Starts on 25 HP.";
+        this.level_description = "Gains more max HP per level (+25 per level)";
+
+        this.quote = "I'm not sure how you managed this, but good work.";
+
+        this.default_colour = Colour.from_hex("#008000");
+
+        this.tier = TIERS.DISMAL;
+
+        this.category = CATEGORIES.SILLY2;
+        //  how tf do you even tag this
+        // this.tags = [
+
+        // ];
+
+        this.entry_animation = "snipe";
+        this.entry_animation_offset = ANIMATION_STANDARD_DATA[this.entry_animation].offset;
+        this.entry_animation_keyframes = ANIMATION_STANDARD_DATA[this.entry_animation].keyframes;
+
+        this.weapon_data = [
+
+        ];
+
+        this.max_hp = 25 * (1 + this.level);
+        this.hp = this.max_hp;
+
+        this.explode_delay_max = 60;
+        this.explode_last_count = 0;
+        this.exploding = false;
+        this.explode_delay = this.explode_delay_max;
+        
+        this.beep_delay_max = 5;
+        this.beep_delay_decay = 0.919;
+        this.beep_delay = this.beep_delay_max;
+    }
+
+    weapon_step(board, time_delta) {
+        if (!this.explode_last_count) {
+            this.explode_last_count = this.board.duration;
+        }
+
+        this.explode_delay -= (this.board.duration - this.explode_last_count);
+        this.beep_delay -= (this.board.duration - this.explode_last_count);
+        this.explode_last_count = this.board.duration;
+
+        if (this.beep_delay <= 0) {
+            this.beep_delay_max *= this.beep_delay_decay;
+            this.beep_delay = this.beep_delay_max;
+            play_audio("bomb_beep", 0.175);
+            this.board.spawn_particle(new Particle(
+                this.position, 0, 2, entity_sprites.get("ult_flash"),
+                12, 2
+            ), this.position);
+        }
+
+        if (this.explode_delay <= 0 && !this.exploding) {
+            this.exploding = true;
+            this.takes_damage = false;
+            this.collision = false;
+            this.moves = false;
+
+            let framespeed = 12;
+            let p2 = new Particle(
+                this.position, 0, 40,
+                entity_sprites.get("holy_hand_grenade_whiteout"),
+                framespeed, 2
+            );
+
+            this.board.spawn_particle(p2, this.position);
+
+            this.board.set_cutscene_timer(new Timer(b => {
+                play_audio("huge_explosion", 0.4);
+                play_audio("flash-bang-sfx", 0.125);
+                play_audio("lightningbolt4", 0.5);
+
+                let p2 = new Particle(
+                    this.position, 0, 40, 
+                    entity_sprites.get("holy_hand_grenade_whiteout"),
+                    0, 3.5
+                );
+                p2.add_component(new FrameControlParticleComponent(this.board, 5));
+                p2.add_component(new FadeOutParticleComponent(this.board, 2, 1));
+                this.board.spawn_particle(p2, this.position).time_locked = false;
+
+                let hits = 0;
+                let dmg = 1;
+                this.board.set_timer(new Timer(_ => {
+                    let hit_anyone = false;
+                    this.board.balls.forEach(b => {
+                        if (b.hp <= 0)
+                            return;
+
+                        play_audio("impact");
+                        if (b.id == this.id) {
+                            // this.hit_other(b, 0, 1);
+                        } else {
+                            hit_anyone = true;
+                            this.hit_other(b, 0, dmg);
+                        }
+
+                        b.apply_hitstop(BASE_HITSTOP_TIME);
+                    });
+
+                    if (!hit_anyone) {
+                        this.hp = 0;
+                    } else {
+                        this.hp = this.max_hp;
+                    }
+
+                    dmg++;
+                    hits++;
+
+                    return hits < 1000;
+                }, 0.025, true));
+            }, 4 / framespeed))
+        }
+    }
+
+    hit_other(other, with_weapon_index, damage_override=null) {
+        let result = super.hit_other(other, with_weapon_index, damage_override ?? 1);
+
+        return result;
+    }
+
+    render_stats(canvas, ctx, x_anchor, y_anchor, sizedown) {
+        this.start_writing_desc(ctx, x_anchor, y_anchor, sizedown);
+
+        if (this.exploding) {
+            this.write_desc_line(
+                `It's over.`
+            )
+        } else {
+            this.write_desc_line(
+                `Explodes in ${this.explode_delay.toFixed(1)}s!`
+            )
+
+            this.write_desc_line(
+                `${"#".repeat(Math.max(0, this.explode_delay) / 2)}`
+            )
+        }
+    }
+}
+
 
 class NormalerBall extends WeaponBall {
     
@@ -3470,7 +3768,6 @@ class BerserkerShockwaveProjectile extends PersistentAoEProjectile {
     }
 }
 
-
 class GamblerProjectile extends HitscanProjectile {
     constructor(board, source, source_weapon_index, position, damage, target_position) {
         super(board, source, source_weapon_index, position, damage, target_position);
@@ -3479,7 +3776,6 @@ class GamblerProjectile extends HitscanProjectile {
         this.sprite_colour = Colour.yellow.lerp(default_cols[8], Math.max(this.damage / 101, 0)).css();
     }
 }
-
 
 class HornetThreadstormProjectile extends PersistentAoEProjectile {
     constructor(board, source, source_weapon_index, position, damage, size) {
@@ -3508,7 +3804,6 @@ class HornetThreadstormProjectile extends PersistentAoEProjectile {
     }
 }
 
-
 class BulletProjectile extends InertiaRespectingStraightLineProjectile {
     constructor(board, source, source_weapon_index, position, damage, size, direction, speed, inertia_vel) {
         super(board, source, source_weapon_index, position, damage, size, direction, speed, inertia_vel);
@@ -3521,7 +3816,6 @@ class BulletProjectile extends InertiaRespectingStraightLineProjectile {
         ]);
     }
 }
-
 
 class CursedEnergyBlackFlashProjectile extends PersistentAoEProjectile {
     constructor(board, source, source_weapon_index, position, damage, size, orientation, suffix) {
@@ -3559,8 +3853,6 @@ class CursedEnergyBlackFlashProjectile extends PersistentAoEProjectile {
         ball.apply_hitstop(BASE_HITSTOP_TIME * 2);
     }
 }
-
-
 
 class CursedEnergyPurpleProjectile extends InertiaRespectingStraightLineProjectile {
     constructor(board, source, source_weapon_index, position, damage, size, direction, speed, inertia_vel) {
@@ -3612,6 +3904,109 @@ class CursedEnergyPurpleProjectile extends InertiaRespectingStraightLineProjecti
     }
 } 
 
+class ShotgungunProjectile extends Projectile {
+    constructor(board, source, source_weapon_index, position, damage, size, direction, speed, gravity, reversed, fire_delay, times=1) {
+        super(board, source, source_weapon_index, position, damage, size, direction, speed);
+
+        this.gravity = gravity;
+        this.proj_velocity = this.direction.mul(this.speed);
+
+        this.sprite = `shotgun_projectile`;
+
+        this.set_hitboxes([
+            // {pos: new Vector2(0, 0), radius: 16},
+        ]);
+
+        this.rotation_speed = random_float(90, 360, this.board.random);
+
+        this.fire_delay = fire_delay;
+        this.reversed = reversed;
+
+        this.times = times;
+    }
+
+    physics_step(time_delta) {
+        this.set_pos(this.position.add(this.proj_velocity.mul(time_delta)));
+
+        this.proj_velocity = this.proj_velocity.add(this.gravity.mul(time_delta));
+    
+        let new_direction_angle = this.direction_angle + ((this.rotation_speed * (Math.PI / 180)) * (this.reversed ? -1 : 1) * time_delta);
+        this.set_dir(new Vector2(1, 0).rotate(new_direction_angle));
+
+        if (this.fire_delay > 0) {
+            this.fire_delay -= time_delta;
+            if (this.fire_delay <= 0) {
+                this.shoot();
+            }
+        }
+    }
+
+    shoot() {
+        let firing_offset = this.source.firing_offsets[0].mul(this.size * 0.25).rotate(this.direction_angle);
+        let fire_pos = this.position.add(firing_offset);
+
+        for (let i=0; i<this.source.num_bullets; i++) {
+            let shot_angle = this.direction_angle + random_float(
+                -this.source.bullet_spread, this.source.bullet_spread, this.board.random
+            );
+
+            let col = Colour.yellow.lerp(Colour.orange, random_float(0, 1, this.board.random));
+            let width = random_float(...this.source.width_range, this.board.random);
+
+            if (this.times <= 1) {
+                this.board.spawn_projectile(
+                    new ShotgunProjectile(
+                        this.board,
+                        this.source, 0, fire_pos, this.source.proj_damage_base,
+                        new Vector2(1, 0).rotate(shot_angle).mul(20000).add(fire_pos),
+                        width, col
+                    ), fire_pos
+                )
+            } else {
+                this.board.spawn_projectile(
+                    new ShotgungunProjectile(
+                        this.board, this.source,
+                        0, fire_pos, this.source.proj_damage_base,
+                        this.size / PROJ_SIZE_MULTIPLIER, Vector2.forward.rotate(shot_angle),
+                        random_float(3000, 8000, this.board.random), this.board.gravity,
+                        this.board.random() < 0.5,
+                        random_float(0.3, 0.5, this.board.random),
+                        this.times - 1
+                    ), fire_pos
+                );
+            }
+        }
+
+        this.recoil_movement();
+        
+        let snd_rand = Math.floor(this.source.independent_random() * 3);
+        play_audio(["shotgun", "shotgun", "shotgun3"][snd_rand], 0.2);
+    }
+
+    recoil_movement() {
+        this.proj_velocity = this.proj_velocity.add(
+            new Vector2(-6000, 0).rotate(this.direction_angle)
+        );
+    }
+
+    hit_other_projectile(other_projectile) {
+        super.hit_other_projectile(other_projectile);
+
+        this.make_splash();
+    }
+
+    hit_ball(ball, delta_time) {
+        super.hit_ball(ball, delta_time);
+
+        this.make_splash();
+    }
+
+    get_parried(by) {
+        super.get_parried(by);
+
+        this.make_splash();
+    }
+}
 
 let additional_selectable_balls = [
     ThirteenLongswordsBall, AStickBall, ThirteenSticksBall, GreatsordBall,
@@ -3623,5 +4018,5 @@ let additional_selectable_balls = [
 ]
 
 let additional2_selectable_balls = [
-    LemonBall, ShapeshifterBall
+    LemonBall, ShapeshifterBall, ShotgungunBall, NukeBall
 ]

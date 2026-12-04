@@ -9,12 +9,18 @@ const QUICK_ULTS = false && local;
 const DEFAULT_ULT_COST = 160 / (1 * (QUICK_ULTS ? 160 : 1));
 const DEAL_DAMAGE_ULT_CHARGE = 2;
 
+if (QUICK_ULTS) {
+    console.log("!!!!!!! Quick ults is enabled!!!!!!")
+}
+
 const APPLY_RUPTURE_ULT_CHARGE = 3;
 const APPLY_POISON_ULT_CHARGE = 4;
 const APPLY_BURN_ULT_CHARGE = 6;
 
 const HP_LOSS_ULT_CHARGE = 0.2;
 const ULT_DEFAULT_CHARGE_COOLDOWN = 8;
+
+let ult_charge_multiplier = 1;
 
 const ANIMATION_STANDARD_DATA = {
     impact: {
@@ -187,6 +193,8 @@ const CATEGORIES = {
     SILLY: "SILLY",
     SILLY2: "SILLY2",
 
+    IRREGULAR: "IRREGULAR",
+
     POWERED: "POWERED",
 }
 
@@ -210,6 +218,10 @@ const CATEGORIES_INFO = {
     [CATEGORIES.SILLY2]: {
         desc: "Page 2! Usually made initially as a joke. Often inconsistent in power level or slightly crazy.",
         col: new Colour(255, 192, 255, 255),
+    },
+    [CATEGORIES.IRREGULAR]: {
+        desc: "Non-canon balls suggested or created by fans, but not silly enough to go into SILLY. Might come with lore, which is also non-canon, but usually vetted/rewritten by the developer (me).",
+        col: new Colour(128, 192, 255, 255),
     },
     [CATEGORIES.POWERED]: {
         desc: "Primarily uses game-aware movement like homing, auto-aim or dodging. Almost always very strong.",
@@ -400,6 +412,7 @@ class WeaponBall extends Ball {
         this.level_description = "This ball has no levelup effect.";
         this.max_level_description = "This ball has no awakening effect.";
         this.ult_description = "No ult... or no description.";
+        this.ult_level_description = "This ball has no levelup effect for their ultimate.";
 
         this.quote = "I won? I won! How'd I win?!";
 
@@ -460,8 +473,10 @@ class WeaponBall extends Ball {
         
         // -1 means it doesn't have an ult
         this.ult_cost = -1;
+        this.ult_cutscene_duration = null;
         this.ult_current_charge = 0;
         this.ult_charge_cooldown = 0;
+        this.ult_trigger_cooldown = 0;
         this.ult_line = [
             {
                 text: "i have ",
@@ -559,6 +574,7 @@ class WeaponBall extends Ball {
         this.aero_light_lookup_table_sums = null;
         this.aero_light_lookup_table_props = null;
         this.aero_light_lookup_table_size = 0;
+        this.aero_light_lookup_table_alpha = null;
 
         this.aero_ctxes = null;
 
@@ -578,6 +594,100 @@ class WeaponBall extends Ball {
         this.can_hit = true;
 
         this.event_listeners = {};
+
+        this.jiggle_forces = [];
+        this.jiggle_bounceback_force = 0.15;
+        this.jiggle_friction_force   = 0.65;
+        this.jiggle_wall_force_mult  = 0.00002;
+        this.jiggle_ball_force_mult  = 0.00002;
+        this.jiggle_parry_force_mult = 0.00002;
+        this.jiggle_dmg_force_mult   = 0.005;
+
+        this.jiggle_step_max = 0.01;1
+        this.jiggle_step_cur = 0;
+
+        this.weapon_rotation_history = [];
+
+        let fn = (b, line) => {
+            if (this.jiggling_enabled()) {
+                let normal_vec = new Vector2(line.a, line.b).normalize();
+
+                // u is perpendicular to the line - we care about u
+                let u = normal_vec.mul(this.velocity.dot(normal_vec))
+
+                this.add_jiggle_force(
+                    u.magnitude() * this.jiggle_wall_force_mult,
+                    u.angle() + deg2rad(90)
+                );
+            }
+
+            this.add_event_listener("collide_wall", fn);
+        };
+
+        this.add_event_listener("collide_wall", fn);
+    }
+
+    get_jelly_particle_direction_angle(from_weapon_index) {
+        return deg2rad(90);
+    }
+
+    update_weapon_rotation_history() {
+        for (let i=0; i<Math.max(this.weapon_rotation_history.length, this.weapon_data.length); i++) {
+            if (!this.weapon_data[i]) {
+                this.weapon_rotation_history[i] = null;
+                continue;
+            }
+
+            if (!this.weapon_rotation_history[i]) {
+                this.weapon_rotation_history[i] = {
+                    last_angle: 0
+                };
+            }
+
+            this.weapon_rotation_history[i].last_angle = this.weapon_data[i].angle;
+        }
+    }
+
+    jiggling_enabled() {
+        return AERO_LIGHTING_CONFIG == AERO_LIGHTING_CONFIGS.JELLY;
+    }
+
+    add_jiggle_force(force, angle) {
+        for (let i=0; i<this.jiggle_forces.length; i++) {
+            if (this.jiggle_forces[i].angle == angle) {
+                this.jiggle_forces[i].force += force;
+                return;
+            }
+        }
+
+        this.jiggle_forces.push({
+            position: 1,
+            force: force,
+            angle: angle
+        });
+    }
+
+    handle_jiggle_forces(delta_time) {
+        this.jiggle_step_cur -= delta_time;
+
+        while (this.jiggle_step_cur <= 0) {
+            this.jiggle_step_cur += this.jiggle_step_max;
+
+            this.jiggle_forces = this.jiggle_forces.filter(f => {
+                let diff = 1 - f.position;
+                let bb_force = diff * this.jiggle_bounceback_force;
+
+                f.position = Math.max(0.1, Math.min(
+                    1.9, f.position + f.force
+                ));
+
+                f.force += bb_force;
+                f.force *= this.jiggle_friction_force;
+            
+                // console.log(f);
+                return !(Math.abs(1 - f.position) <= 0.001);
+            });
+        }
     }
 
     add_event_listener(event_name, fn) {
@@ -616,6 +726,7 @@ class WeaponBall extends Ball {
         if (!this.board.size) {
             this.aero_light_lookup_table_props = null;
             this.aero_light_lookup_table_sums = null;
+            this.aero_light_lookup_table_alpha = null;
             return;
         }
 
@@ -629,6 +740,7 @@ class WeaponBall extends Ball {
 
         this.aero_light_lookup_table_sums = new Array(s * s);
         this.aero_light_lookup_table_props = new Array(s * s);
+        this.aero_light_lookup_table_alpha = new Array(s * s);
 
         switch (AERO_LIGHTING_CONFIG) {
             case AERO_LIGHTING_CONFIGS.SIMPLE: {
@@ -647,6 +759,7 @@ class WeaponBall extends Ball {
 
                         this.aero_light_lookup_table_sums[(y * s) + x] = sum;
                         this.aero_light_lookup_table_props[(y * s) + x] = prop;
+                        this.aero_light_lookup_table_alpha[(y * s) + x] = 255;
                     }
                 }
 
@@ -655,7 +768,8 @@ class WeaponBall extends Ball {
 
             case AERO_LIGHTING_CONFIGS.VISTA:
             case AERO_LIGHTING_CONFIGS.NEON:
-            case AERO_LIGHTING_CONFIGS.SPOTLIGHT: {
+            case AERO_LIGHTING_CONFIGS.SPOTLIGHT:
+            case AERO_LIGHTING_CONFIGS.JELLY: {
                 let light_centers = [
                     [new Vector2(-ball_siz_scaled * 0.5, -ball_siz_scaled * 0.5), 1],
                     [new Vector2(-ball_siz_scaled * 0, -ball_siz_scaled * 0), -0.2],
@@ -707,7 +821,42 @@ class WeaponBall extends Ball {
 
                 let rounding_factor = 1;
                 
-                if (AERO_LIGHTING_CONFIG == AERO_LIGHTING_CONFIGS.NEON) {
+                if (AERO_LIGHTING_CONFIG == AERO_LIGHTING_CONFIGS.JELLY) {
+                    auroras = [
+                        {
+                            shiny_level: -1.1,
+                            shiny_min: ball_siz_scaled * 0.75,
+                            shiny_max: ball_siz_scaled * 0.9,
+                            shiny_diff: null,
+                            angles: [deg2rad(135)],
+                            angles_length: deg2rad(45),
+                            shiny_min_sqr: null,
+                            shiny_max_sqr: null,
+                        },
+
+                        {
+                            shiny_level: 0.5,
+                            shiny_min: ball_siz_scaled * 0.8,
+                            shiny_max: ball_siz_scaled,
+                            shiny_diff: null,
+                            angles: [deg2rad(0)],
+                            angles_length: deg2rad(360),
+                            shiny_min_sqr: null,
+                            shiny_max_sqr: null,
+                        },
+
+                        {
+                            shiny_level: -0.3,
+                            shiny_min: ball_siz_scaled * 0.3,
+                            shiny_max: ball_siz_scaled * 0.7,
+                            shiny_diff: null,
+                            angles: [deg2rad(135)],
+                            angles_length: deg2rad(135),
+                            shiny_min_sqr: null,
+                            shiny_max_sqr: null,
+                        },
+                    ];
+                } else if (AERO_LIGHTING_CONFIG == AERO_LIGHTING_CONFIGS.NEON) {
                     // replace with neon effect
                     light_centers = [
                         [new Vector2(-ball_siz_scaled * 0.15, -ball_siz_scaled * 0.3), 1]
@@ -792,7 +941,7 @@ class WeaponBall extends Ball {
                         });
 
                         let aurora_light = 0;
-                        let sqr_abs_dist = Math.pow(xt, 2) + Math.pow(yt, 2);
+                        let sqr_abs_dist = sum;
                         auroras.forEach(aurora => {
                             if (sqr_abs_dist >= aurora.shiny_min_sqr && sqr_abs_dist <= aurora.shiny_max_sqr) {
                                 let vec = new Vector2(xt, yt);
@@ -816,6 +965,16 @@ class WeaponBall extends Ball {
 
                         this.aero_light_lookup_table_sums[(y * s) + x] = sum;
                         this.aero_light_lookup_table_props[(y * s) + x] = prop;
+
+                        if (AERO_LIGHTING_CONFIG == AERO_LIGHTING_CONFIGS.JELLY) {
+                            let dist = Math.max(0.25, Math.min(1, (Math.sqrt(
+                                Math.pow(xt, 2) + Math.pow(yt, 2)
+                            ) * 1) / ball_siz_scaled));
+
+                            this.aero_light_lookup_table_alpha[(y * s) + x] = Math.ceil(255 * dist);
+                        } else {
+                            this.aero_light_lookup_table_alpha[(y * s) + x] = 255;
+                        }
                     }
                 }
                 
@@ -864,7 +1023,7 @@ class WeaponBall extends Ball {
                 this.aero_canvases[i].width = ymax-ymin;
                 this.aero_canvases[i].height = xmax-xmin;
 
-                ctxes[i] = this.aero_canvases[i].getContext("2d");
+                ctxes[i] = this.aero_canvases[i].getContext("2d", { willReadFrequently: true });
                 imagedatas[i] = ctxes[i].getImageData(0, 0, this.aero_canvases[i].width, this.aero_canvases[i].width);
             
                 this.aero_ctxes = ctxes;
@@ -874,7 +1033,7 @@ class WeaponBall extends Ball {
                 this.aero_canvases[i].width = ymax-ymin;
                 this.aero_canvases[i].height = xmax-xmin;
 
-                ctxes[i] = this.aero_canvases[i].getContext("2d");
+                // ctxes[i] = this.aero_canvases[i].getContext("2d");
                 imagedatas[i] = ctxes[i].getImageData(0, 0, this.aero_canvases[i].width, this.aero_canvases[i].width);
             }
         }
@@ -894,6 +1053,7 @@ class WeaponBall extends Ball {
                 // );
 
                 let sum = this.aero_light_lookup_table_sums[idx1];
+                let alpha = this.aero_light_lookup_table_alpha[idx1];
 
                 let col = null;
                 if (sum > sqr_radius) {
@@ -908,6 +1068,9 @@ class WeaponBall extends Ball {
                         col = ball_cols[i].lerp(prop < 0.5 ? lightest : darkest, (prop < 0.5 ? lightest_amt : darkest_amt) * val);
                         if (sum > sqr_inner_radius)
                             col = border_col
+
+                        col.a = alpha;
+                        col.data[3] = alpha;
 
                         cols[i] = col;
                     }
@@ -1172,6 +1335,8 @@ class WeaponBall extends Ball {
         // TODO think about how best to make this less annoying to override
         this.lifetime += time_delta;
 
+        this.update_weapon_rotation_history();
+
         this.desc_shake_intensity = lerp(this.desc_shake_intensity, 0, 1 - compat_pow(0.01, time_delta));
         this.desc_shake_offset_freq -= time_delta;
         if (this.desc_shake_offset_freq <= 0) {
@@ -1196,6 +1361,7 @@ class WeaponBall extends Ball {
         
         // ult charge / trigger
         this.ult_charge_cooldown -= weapon_time_delta;
+        this.ult_trigger_cooldown -= weapon_time_delta;
         this.passive_ultimate_charge(weapon_time_delta);
         if (this.check_ultimate()) {
             this.trigger_ultimate();
@@ -1221,6 +1387,8 @@ class WeaponBall extends Ball {
         this.update_particles(time_delta);
 
         this.do_ult_particles(time_delta);
+
+        this.handle_jiggle_forces(time_delta);
     }
 
     do_ult_particles(time_delta) {
@@ -1482,7 +1650,18 @@ class WeaponBall extends Ball {
         return true;
     }
 
-    // TODO version bump and make this default to false
+    get_all_real_enemies(include_invuln=false) {
+        return this.board.balls.filter(b => {
+            return (
+                !this.allied_with(b) &&
+                b.show_stats &&
+                !b.skip_physics &&
+                b.display &&
+                (include_invuln || b.gets_hit)
+            )
+        })
+    }
+
     get_closest_real_enemy_and_distance(alt_pos=null, include_invuln=false) {
         let real_enemies = this.get_closest_enemy_and_distance(
             b => b.show_stats && !b.skip_physics && b.display && (include_invuln || b.gets_hit), alt_pos
@@ -1663,7 +1842,7 @@ class WeaponBall extends Ball {
 
     charge_ultimate(by) {
         if (this.ult_charge_cooldown <= 0) {
-            this.ult_current_charge += by;
+            this.ult_current_charge += by * ult_charge_multiplier;
         }
     }
 
@@ -1674,7 +1853,7 @@ class WeaponBall extends Ball {
                 return false;
             }
 
-            if (this.hitstop > 0 || this.ult_charge_cooldown > 0) {
+            if (this.hitstop > 0 || this.ult_charge_cooldown > 0 || this.ult_trigger_cooldown > 0) {
                 // don't interrupt other "animations"
                 // or somehow cheat multiple ults
                 return false;
@@ -1702,6 +1881,8 @@ class WeaponBall extends Ball {
     }
 
     trigger_ultimate() {
+        this.jiggle_forces = [];
+
         this.board.trigger_ultimates_cooldown();
 
         this.ult_charge_cooldown = ULT_DEFAULT_CHARGE_COOLDOWN;
@@ -1948,8 +2129,9 @@ class WeaponBall extends Ball {
 
     do_default_explosion() {
         // special hit tag effects
-        let gain = lerp(0.1, 0, Math.max(0, last_death_sound_cooldown) / 0.5);
-        last_death_sound_cooldown = 0.5;
+        let default_gain = 0.1;
+        let additional_gain = lerp(0.1, 0, Math.max(0, last_death_sound_cooldown) / 0.5);
+        last_death_sound_cooldown = 0.25;
 
         if (this.special_hit_tag[0] && this.special_hit_tag[1] >= 0) {
             switch (this.special_hit_tag[0]) {
@@ -1968,26 +2150,42 @@ class WeaponBall extends Ball {
                     this.board.spawn_particle(part, this.position);
 
                     if (this.show_stats) {
-                        play_audio("turntogold", gain);
+                        play_audio("turntogold", default_gain);
                     } else {
-                        play_audio("turntogold", gain);
+                        play_audio("turntogold", additional_gain);
                     }
                 }
             }
         } else {
             if (this.show_stats) {
+                if (this.jiggling_enabled()) {
+                    board.spawn_particle(
+                        new JellyExplosionParticle(
+                            this.board, this.position, 1.5, this.get_current_col(), true
+                        ), this.position
+                    );
+                }
+
                 board.spawn_particle(new Particle(
                     this.position.add(new Vector2(256+64, -512)), 0, 2, entity_sprites.get("explosion"), 12, 3, false
                 ), this.position.add(new Vector2(256+64, -512)));
 
-                play_audio("explosion", gain);
+                play_audio("explosion", default_gain);
             } else {
+                if (this.jiggling_enabled()) {
+                    board.spawn_particle(
+                        new JellyExplosionParticle(
+                            this.board, this.position, 1, this.get_current_col(), false
+                        ), this.position
+                    );
+                }
+
                 board.spawn_particle(new Particle(
                     this.position.add(new Vector2(144, -512)), 0, 1, entity_sprites.get("explosion"), 12, 3, false
                 ), this.position.add(new Vector2(144, -512)));
 
                 // TODO make this something else thats less impactful
-                play_audio("explosion", gain);
+                play_audio("explosion", additional_gain);
             }
         }
     }
@@ -2072,10 +2270,15 @@ class DummyBall extends WeaponBall {
         this.child = null;
         this.music_theme = "unarmed_theme"
 
-        prepare_lazy_audio(this.music_theme);
+        this.prepared_music_theme = false;
     }
 
     weapon_step(board, time_delta) {
+        if (!this.prepared_music_theme) {
+            this.prepared_music_theme = true;
+            prepare_lazy_audio(this.music_theme);
+        }
+
         if (this.transforming && !this.done) {
             this.shake_current += time_delta
             if (this.board.unarmed_cinematic_played) {
@@ -2274,6 +2477,10 @@ class UnarmedBall extends WeaponBall {
         this.afterimage_delay_max = 0.01;
         this.afterimage_delay = this.afterimage_delay_max;
         this.afterimage_duration = 0.25;
+    }
+
+    get_jelly_particle_direction_angle() {
+        return 0;
     }
 
     lose_hp(amt, source, bypass_damage_prevention=false) {
@@ -2932,7 +3139,7 @@ class HammerBall extends WeaponBall {
             TAGS.CAN_AWAKEN,
         ];
 
-        this.ult_cost = DEFAULT_ULT_COST * 1.2;
+        this.ult_cost = DEFAULT_ULT_COST * 1.3;
         this.ult_line = [
             {
                 text: "Training is over.",
@@ -3098,11 +3305,11 @@ class HammerBall extends WeaponBall {
             ]));
         }
 
-        this.damage_base = 8 + (0.1 * this.level);
+        this.damage_base = 8 + (0.08 * this.level);
         this.speed_base = 90;
 
         this.ultimate_hit_enabled = false;
-        this.ult_impact_damage = 32;
+        this.ult_impact_damage = 30;
     }
 
     set_skin(skin_name) {
@@ -3378,6 +3585,7 @@ class HammerBall extends WeaponBall {
         let dmg = with_weapon_index == 0 ? this.damage_base : this.damage_base / 2;
         if (with_weapon_index == 998) {
             dmg = this.ult_impact_damage;
+            make_generic_splat(this.board, other, dmg);
         }
 
         if (this.ultimate_hit_enabled) {
@@ -3569,6 +3777,14 @@ class SordBall extends WeaponBall {
         "RAM"         // Refticus
     ];
 
+    static SELECTABLE_SKINS_FOR_CARDS = [
+        "Default",
+        "Nostalgic",
+        "Lightning",
+        "Faithful",
+        "RAM"
+    ]
+
     constructor(board, mass, radius, colour, bounce_factor, friction_factor, player, level, reversed) {
         super(board, mass, radius, colour, bounce_factor, friction_factor, player, level, reversed);
     
@@ -3577,7 +3793,8 @@ class SordBall extends WeaponBall {
         this.level_description = "Increases the base damage and rotation speed of the sord, and makes it scale faster.";
         this.max_level_description = "Also makes the sord larger(!) after every strike.";
         this.ult_description = "Channels ancestral power, temporarily increasing rotation speed and sord size while becoming unparriable.";
-        
+        // this.ult_level_description = ""
+
         this.quote = "I told you about those strikes, bro. I TOLD you.";
 
         this.pronoun = PRONOUN.HE;
@@ -3607,7 +3824,7 @@ class SordBall extends WeaponBall {
             TAGS.CAN_AWAKEN,
         ];
 
-        this.ult_cost = DEFAULT_ULT_COST * 0.8;
+        this.ult_cost = DEFAULT_ULT_COST * 0.75;
         this.ult_line = [
             {
                 text: "where doing it...",
@@ -3677,7 +3894,7 @@ class SordBall extends WeaponBall {
         ];
 
         this.damage_base = 2 + (0.05 * level);
-        this.speed_base = 130 + (4.5 * level);
+        this.speed_base = 130 + (2.5 * level);
 
         this.size_base = 1;
 
@@ -3711,7 +3928,7 @@ class SordBall extends WeaponBall {
             case "Iron": {
                 this.weapon_data[0].sprite = "SORD_berserk";
                 this.custom_parry_sound = "CLANG";
-                this.parry_gain_mul = 0.6;
+                this.parry_gain_mul = 0.4;
 
                 break;
             }
@@ -3903,7 +4120,7 @@ class SordBall extends WeaponBall {
         this.speed_base += (60 / 4) * (1 + (this.level * 0.015));
 
         if (this.level >= AWAKEN_LEVEL) {
-            this.size_base += 0.04;
+            this.size_base += 0.02;
         }
 
         if (this.skin_name == "Faithful") {
@@ -3959,7 +4176,8 @@ class DaggerBall extends WeaponBall {
         this.level_description = "Increases the delay after not striking until bonuses will decay.";
         this.max_level_description = "When spinning 1000 deg/s or more, shoots small projectiles (1 dmg) at a frequency and velocity based on rotation speed.";
         this.ult_description = "Disappears before assaulting random targets at blinding speed. Damage and rotation speed increase much slower during this attack."
-        
+        this.ult_level_description = "Ultimate charges faster.";
+
         this.quote = "surely thats not all youve got.\ncome here and let me destroy you again.";
 
         this.pronoun = PRONOUN.SHE;
@@ -3989,7 +4207,7 @@ class DaggerBall extends WeaponBall {
             TAGS.CAN_AWAKEN,
         ];
 
-        this.ult_cost = DEFAULT_ULT_COST * 1.2;
+        this.ult_cost = DEFAULT_ULT_COST * (1.2 - (0.0025 * this.level));
         this.ult_line = [
             {
                 text: "thanks for playing with me,",
@@ -4034,7 +4252,7 @@ class DaggerBall extends WeaponBall {
         ]
 
         this.damage_base = 1;
-        this.speed_base = 360;
+        this.speed_base = 300;
 
         this.damage_max = 1 * Math.pow(1.5, 8);
         this.speed_max = 360 * Math.pow(2, 8);
@@ -4047,7 +4265,7 @@ class DaggerBall extends WeaponBall {
         this.proj_damage_base = 1;
         this.proj_speed = 0;
 
-        this.hit_decay_max = 1.45 + (0.025 * this.level);
+        this.hit_decay_max = 1.3 + (0.025 * this.level);
 
         this.explosions_num = 1;
         this.explosions_range_per_sord = [1,1];
@@ -4193,7 +4411,7 @@ class DaggerBall extends WeaponBall {
         this.weapon_data[0].unparriable = true;
 
         let acquire_new_ult_target = (b => {
-            let enemies = this.board.balls.filter(b => !this.allied_with(b));
+            let enemies = this.get_all_real_enemies();
             if (enemies.length <= 0) {
                 return false;
             }
@@ -4233,6 +4451,30 @@ class DaggerBall extends WeaponBall {
         this.board.set_timer(new Timer(b => {
             let res = acquire_new_ult_target();
             if (!res) {
+                this.board.spawn_particle(new Particle(
+                    this.position, 0, 2, entity_sprites.get("entry_teleport"),
+                    24, 10
+                ), this.position).time_locked = false;
+
+                this.board.set_cutscene_timer(new Timer(b => {
+                    this.collision = true;
+                    this.affected_by_gravity = true;
+                    this.ignore_bounds_checking = false;
+                    this.weapon_data[0].unparriable = false;
+                    this.set_velocity(random_on_circle(5000, this.board.random));
+                    this.opacity = 1;
+
+                    play_audio("teleport2");
+                    this.speak([{
+                        text: "COWARD!",
+                        initial_delay: 0,
+                        delay_per_char: 0.02,
+                        mods: {
+                            shaking: true,
+                            fading: true
+                        }
+                    }], 22, 3)
+                }, 0.1));
                 return;
             }
 
@@ -4250,6 +4492,9 @@ class DaggerBall extends WeaponBall {
                 if (prop >= 0.5 && !attacked_yet) {
                     this.board.trigger_ultimates_cooldown();
                     this.hit_other(attack_target, 998);
+                    make_generic_splat(this.board, attack_target, this.damage_base);
+                    attack_target.jiggle_forces = [];
+
                     attack_target.last_hit = 0;
                     attack_target.apply_hitstop(this.ult_attack_delay);
                     this.hitstop = 0;
@@ -4518,7 +4763,7 @@ class BowBall extends WeaponBall {
 
         this.ult_arrow_size = 2.5;
         this.ult_arrow_hits = 12;
-        this.ult_arrow_damage = 2;
+        this.ult_arrow_damage = 1.75;
         this.ult_arrow_speed = 50000;
     }
 
@@ -4890,10 +5135,10 @@ class MagnumBall extends WeaponBall {
         this.coin_damage_base = 1;
         this.speed_base = 90;
 
-        this.shot_cooldown_max = 0.525 + (this.level * -0.001);
+        this.shot_cooldown_max = 0.515 + (this.level * -0.001);
         this.shot_cooldown = this.shot_cooldown_max;
 
-        this.coin_shot_cooldown_max = 0.475 + (this.level * -0.001);
+        this.coin_shot_cooldown_max = 0.45 + (this.level * -0.001);
         this.coin_shot_cooldown = this.coin_shot_cooldown_max;
 
         this.ult_damage = 7;
@@ -5180,9 +5425,10 @@ class NeedleBall extends WeaponBall {
         this.name = "Needle";
         this.description_brief = "Has three small needles. Needles apply rupture per hit (stacking DOT that decays by 50%/s). When taking damage, chance to use 12.5% current HP and create a smaller child copy with 4x the HP used that deals half damage and rupture.";
         this.level_description = "Increases split chance and reduces HP lost from splitting.";
-        this.max_level_description = "Applies poison instead for 1s each. Poison deals the full DOT for its duration and refreshes when stacked.";
-        this.ult_description = "Instantly creates multiple children with boosted HP, that don't reduce parent HP."
-        
+        this.max_level_description = "Applies poison instead for 1.25s each. Poison deals the full DOT for its duration and refreshes when stacked.";
+        this.ult_description = "Instantly creates multiple intangible children that last a short time, with needles that cannot be parried."
+        this.ult_level_description = "Clones last longer, gain more damage and have more attack speed.";
+
         this.quote = "Many thanks for your kind donation! It's always hard getting food\non the table as a mother of six trillion.";
 
         this.pronoun = PRONOUN.SHE;
@@ -5256,7 +5502,7 @@ class NeedleBall extends WeaponBall {
 
         this.damage_base = 2 * (can_clone ? 1 : 0.5);
         this.rupture_base = 0.5 * (can_clone ? 1 : 0.5);
-        this.poison_duration_base = 1;
+        this.poison_duration_base = 1.25;
 
         this.speed_base = 340;
         this.split_chance = 0.5 + (this.level * 0.005);
@@ -5270,9 +5516,12 @@ class NeedleBall extends WeaponBall {
         
         this.set_radius(this.radius * (can_clone ? 1 : 0.75));
 
-        this.ult_clones = 4;
-        this.ult_split_ratio = 0.25;
-        this.ult_bonus_hp = 50;
+        this.ult_clones = 5;
+        this.ult_clone_dur = 9 + (0.06 * this.level);
+        this.ult_clone_diff_per = 1;
+        this.ult_clone_stats_mul = 1 + (0.0025 * this.level);
+        // this.ult_split_ratio = 0.25;
+        // this.ult_bonus_hp = 50;
     }
 
     weapon_step(board, time_delta) {
@@ -5326,14 +5575,12 @@ class NeedleBall extends WeaponBall {
                 this.position, random_float(0, Math.PI * 2, this.independent_random), 1.5, entity_sprites.get("explosion"), 24, 3, false
             ), this.position);
 
-            let ball = this.clone_chance(
-                true, this.ult_split_ratio, false, this.ult_bonus_hp
-            );
+            let ball = this.create_intangible_clone(i * this.ult_clone_diff_per);
 
             if (ball) {
                 let n = 128;
                 this.board.set_timer(new Timer(b => {
-                    ball.create_self_afterimage(0.8 * (n / 128));
+                    ball.create_self_afterimage(0.3 * (n / 128));
                     n--;
                     return n > 0; 
                 }, 0.01, true));
@@ -5354,6 +5601,68 @@ class NeedleBall extends WeaponBall {
         }
 
         return result;
+    }
+
+    create_intangible_clone(bonustime=0) {
+        let proto = NeedleBall;
+
+        let new_ball = new proto(
+            board, this.mass, this.radius, this.colour,
+            this.bounce_factor, this.friction_factor,
+            this.player, this.level, this.reversed,
+            false
+        );
+
+        this.children.push(new_ball);
+        new_ball.parent = this;
+        new_ball.opacity = 0;
+
+        new_ball.gets_hit = false;
+        new_ball.takes_damage = false;
+
+        new_ball.show_stats = false;
+        new_ball.display_hp = false;
+
+        new_ball.die = () => {
+            return {skip_default_explosion: true}
+        }
+
+        new_ball.weapon_data.forEach(w => w.unparriable = true);
+
+        new_ball.add_impulse(
+            random_on_circle(
+                random_float(6000, 10000, this.board.random),
+                this.board.random
+            )
+        );
+
+        new_ball.temp_stat_modifiers.damage_bonus *= this.ult_clone_stats_mul;
+        new_ball.temp_stat_modifiers.timespeed_mult *= this.ult_clone_stats_mul;
+
+        this.board.spawn_ball(new_ball, this.position);
+
+        let end_t = this.ult_clone_dur + bonustime;
+        let fade_t = Math.max(0, end_t - 0.5);
+        let start_time = this.board.duration;
+
+        this.board.set_timer(new Timer(b => {
+            let t_original = b.duration - start_time
+            let t = Math.max(0, t_original);
+            if (t_original < 0.25) {
+                new_ball.opacity = t_original * 2.5;
+            }
+
+            if (t > fade_t) {
+                let prop = (t - fade_t) / (end_t - fade_t);
+
+                new_ball.opacity = Math.max(0, lerp(0.5, 0.0, prop));
+            } if (t > end_t) {
+                new_ball.hp = 0;
+                return false;
+            }
+            
+            return true;
+        }, 0.01, true));
     }
 
     clone_chance(always=false, override_split_ratio=null, lose_hp=true, bonus_hp=0) {
@@ -5410,6 +5719,15 @@ class NeedleBall extends WeaponBall {
         }
 
         return result;
+    }
+
+    die() {
+        if (this.can_clone) {
+            return super.die();
+        } else {
+            let result = super.die();
+            return result;
+        }
     }
 
     // get_hit_by_projectile(damage, hitstop) {
@@ -5891,7 +6209,8 @@ class PotionBall extends WeaponBall {
         this.level_description = "Increases puddle duration.";
         this.max_level_description = "Adds a fourth potion that temporally affects balls, freezing them in time.";
         this.ult_description = "Throws a large number of potions into the air, which shatter in random places in the arena for reduced splash time."
-        
+        this.ult_level_description = "Ultimate charges faster.";
+
         this.quote = "You couldn't handle my strongest potions.";
 
         this.pronoun = PRONOUN.SHE;
@@ -5922,7 +6241,7 @@ class PotionBall extends WeaponBall {
             TAGS.CAN_AWAKEN,
         ];
 
-        this.ult_cost = DEFAULT_ULT_COST * 1.25;
+        this.ult_cost = DEFAULT_ULT_COST * (1.2 - (0.0035 * this.level));
         this.ult_line = [
             {
                 text: "I'm gonna run out of ingredients at this rate!",
@@ -6007,7 +6326,7 @@ class PotionBall extends WeaponBall {
         this.ult_potion_delay_max = 0.16;
         this.ult_potion_delay = 0;
         this.ult_potions_left = 0;
-        this.ult_potions_max = 16;
+        this.ult_potions_max = 20;
     }
 
     set_skin(skin_name) {
@@ -6289,7 +6608,7 @@ class GrenadeBall extends WeaponBall {
         this.name = "Grenade";
         this.description_brief = "Throws grenades. Grenades bounce around for up to 3 seconds before exploding. If a grenade takes damage, it will explode immediately. Explosions can trigger other grenades, and deal 70% damage to the thrower as well.";
         this.level_description = "Increases throw frequency.";
-        this.max_level_description = "Increases grenades' fuse timer to 30 seconds and increases throwing frequency by an additional 1.5x.";
+        this.max_level_description = "Increases grenades' fuse timer to 30 seconds and increases throwing frequency by an additional 1.25x.";
         this.ult_description = "Throws a holy hand grenade that creates a devastating arena-wide explosion, dealing cataclysmic damage to everything... including allies!";
         this.quote = "I can't hear anything. Am I dying? Is this the end?";
 
@@ -6321,7 +6640,7 @@ class GrenadeBall extends WeaponBall {
             TAGS.CAN_AWAKEN,
         ];
 
-        this.ult_cost = DEFAULT_ULT_COST * 0.8;
+        this.ult_cost = DEFAULT_ULT_COST * 1.05;
         this.ult_line = [
             {
                 text: "Hm, this should do.",
@@ -6358,17 +6677,17 @@ class GrenadeBall extends WeaponBall {
 
         this.speed_base = 135;
 
-        this.shot_cooldown_max = 1.55 - (0.005 * this.level);
+        this.shot_cooldown_max = 1.55 - (0.004 * this.level);
         if (this.level >= AWAKEN_LEVEL) {
-            this.shot_cooldown_max /= 1.5;
+            this.shot_cooldown_max /= 1.25;
         }
 
         this.shot_cooldown = this.shot_cooldown_max;
         this.self_grenade_reduction = 0.8;
 
         this.ult_total_hits = 20;
-        this.ult_damage_per_hit = 2.5;
-        this.ult_self_damage_per_hit = this.ult_damage_per_hit * this.self_grenade_reduction * 0.8;
+        this.ult_damage_per_hit = 1.8;
+        this.ult_self_damage_per_hit = this.ult_damage_per_hit * this.self_grenade_reduction * 1.1;
         this.ult_hits_delay = 0.1;
     }
 
@@ -6493,6 +6812,8 @@ class GrenadeBall extends WeaponBall {
                 } else {
                     this.hit_other(b, 0, this.ult_damage_per_hit);
                 }
+
+                // make_generic_splat(this.board, b, 1);
 
                 b.apply_hitstop(this.ult_hits_delay * 4);
             });
@@ -6666,7 +6987,7 @@ class GlassBall extends WeaponBall {
         super(board, mass, radius, colour, bounce_factor, friction_factor, player, level, reversed);
     
         this.name = "Glass";
-        this.description_brief = "Normal strikes apply rupture but deal no damage. On hit, charges up based on the rupture on the target before the strike. At max charge, next hit consumes all charge to deal a vorpal strike with damage equal to 12x base rupture. Parries release glass shards that apply minor rupture.";
+        this.description_brief = "Normal strikes apply rupture. On hit, charges up based on the rupture on the target before the strike. At max charge, next hit consumes all charge to deal a vorpal strike with damage equal to 12x base rupture. Parries release glass shards that apply minor rupture.";
         this.level_description = "Increases base rupture and makes the weapon rotate faster.";
         this.max_level_description = "Multiplies the target's rupture by 2x after each hit.";
         this.ult_description = "Applies light rupture and damage to every enemy, then heals every 0.5s based on all enemies' rupture for 8 seconds."
@@ -6724,8 +7045,8 @@ class GlassBall extends WeaponBall {
             ])
         ];
 
-        this.damage_base = 3 + (0.025 * level);
-        this.speed_base = 330 + (2.25 * level);
+        this.damage_base = 3 + (0.015 * level);
+        this.speed_base = 330 + (2 * level);
 
         this.shard_rupture_amt = 1;
         this.shard_limit_max = 16;
@@ -6882,6 +7203,7 @@ class GlassBall extends WeaponBall {
                 if (!this.allied_with(b)) {
                     this.apply_rupture(b, this.ult_initial_rupture);
                     this.hit_other(b, 998);
+                    make_generic_splat(this.board, b, 10);
                 }
             });
 
@@ -7111,7 +7433,8 @@ class HandBall extends WeaponBall {
         this.level_description = "Speeds up punch recovery, makes hands larger and increases grab damage.";
         this.max_level_description = "Hands are now removed when they become tired (after parrying or throwing). New hands sprout every 1 second, doubled for each currently active hand.";
         this.ult_description = "Grabs the closest enemy and squeezes them until they pop."
-        
+        this.ult_level_description = "Squeeze deals more damage.";
+
         // TODO: make check_ultimate return false when in the middle of grabbing someone (needs new version)
         this.quote = "It doesn't count as a self-insert if it's just my hands.";
 
@@ -7141,7 +7464,7 @@ class HandBall extends WeaponBall {
             TAGS.CAN_AWAKEN,
         ];
 
-        this.ult_cost = DEFAULT_ULT_COST * 0.9;
+        this.ult_cost = DEFAULT_ULT_COST * 1.1;
         this.ult_line = [
             {
                 text: "C'mere.",
@@ -7209,7 +7532,7 @@ class HandBall extends WeaponBall {
         this.punch_damage = 8;
         this.other_damage = 0;
         this.grab_damage_initial = 2;
-        this.grab_damage_impact = 14 + (this.level * 0.1);
+        this.grab_damage_impact = 14 + (this.level * 0.05);
         this.grab_info = [
             {stored_velocity: null, ball: null, amount_to_rotate: null, rotated_so_far: null, speed: 0},
             {stored_velocity: null, ball: null, amount_to_rotate: null, rotated_so_far: null, speed: 0}
@@ -7220,11 +7543,20 @@ class HandBall extends WeaponBall {
         this.tired_delays = [0, 0]; // X
 
         this.hand_sprout_timeout = 0;
-        this.hand_sprout_base = 1;
+        this.hand_sprout_base = 1.5;
 
         this.debug = false;
 
-        this.ult_squeeze_damage = 25;
+        this.ult_squeeze_damage = 16 + Math.ceil(0.12 * this.level);
+    }
+
+    check_ultimate() {
+        if (super.check_ultimate()) {
+            // we need to have at least one hand ready and not be grabbing
+            return this.weapon_data.length > 0 && this.hands_sprites.every(i => i != "hand_grab");
+        }
+
+        return false;
     }
 
     debug_log(...msg) {
@@ -7233,29 +7565,33 @@ class HandBall extends WeaponBall {
         }
     }
 
+    sprout_hand() {
+        this.hands_speeds.push(0);
+        this.hands_speed_timeouts.push(0);
+        this.hands_sprites.push("hand_neutral");
+        this.punch_timeouts.push(random_float(...this.punch_timeout_range, this.board.random));
+        this.parry_delays.push(0);
+        this.grab_info.push({});
+        this.tired_delays.push(0);
+
+        this.hands_orientations.push(this.next_hand_orientation);
+        this.next_hand_orientation *= -1;
+
+        let w = new BallWeapon(this.hand_size, "hand_neutral", []);
+        this.weapon_data.push(w);
+        w.rotate(random_float(0, 360, this.board.random));
+        
+        this.cache_weapon_offsets();
+        this.cache_hitboxes_offsets();
+    }
+
     weapon_step(board, time_delta) {
         if (this.level >= AWAKEN_LEVEL) {
             this.hand_sprout_timeout += time_delta;
             if (this.hand_sprout_timeout >= this.hand_sprout_base * compat_pow(2, this.hands_sprites.length)) {
                 this.hand_sprout_timeout = 0;
                 
-                this.hands_speeds.push(0);
-                this.hands_speed_timeouts.push(0);
-                this.hands_sprites.push("hand_neutral");
-                this.punch_timeouts.push(random_float(...this.punch_timeout_range, this.board.random));
-                this.parry_delays.push(0);
-                this.grab_info.push({});
-                this.tired_delays.push(0);
-
-                this.hands_orientations.push(this.next_hand_orientation);
-                this.next_hand_orientation *= -1;
-
-                let w = new BallWeapon(this.hand_size, "hand_neutral", []);
-                this.weapon_data.push(w);
-                w.rotate(random_float(0, 360, this.board.random));
-                
-                this.cache_weapon_offsets();
-                this.cache_hitboxes_offsets();
+                this.sprout_hand();
             }
         }
 
@@ -7460,6 +7796,7 @@ class HandBall extends WeaponBall {
 
                                 throwball.set_pos(new_position);
                                 throwball.get_hit(this, this.grab_damage_impact, BASE_HITSTOP_TIME * 4);
+                                make_generic_splat(this.board, throwball, this.grab_damage_impact);
 
                                 play_audio("wall_smash", 0.05);
 
@@ -7588,6 +7925,10 @@ class HandBall extends WeaponBall {
             target.display = true;
             target.skip_physics = false;
 
+            if (!this.weapon_data[0]) {
+                this.sprout_hand();
+            }
+
             this.grab_info = [];
             this.weapon_data.forEach((w, i) => {
                 this.grab_info.push({});
@@ -7599,6 +7940,7 @@ class HandBall extends WeaponBall {
             let target_angle = target_vector.angle() + deg2rad(22.5);
 
             this.weapon_data[0].size_multiplier = 0;
+            
             let spos = this.position.add(Vector2.forward.mul(this.radius * 2).rotate(this.weapon_data[0].angle));
             let spos2 = this.position.add(target_normal_vector.mul(this.radius * 3));
 
@@ -7705,6 +8047,7 @@ class HandBall extends WeaponBall {
                 play_audio("lightningbolt4", 0.2);
 
                 this.hit_other(target, 998);
+                make_generic_splat(this.board, target, this.ult_squeeze_damage);
                 comp.freq_max = 9999;
             }, delay + shake_dur));
 
@@ -7783,6 +8126,8 @@ class HandBall extends WeaponBall {
     }
 
     grab_ball(with_weapon_index, ball) {
+        this.ult_trigger_cooldown = 1;
+
         play_audio("grab");
 
         this.hands_sprites[with_weapon_index] = "hand_grab";
@@ -8416,7 +8761,7 @@ class WandBall extends WeaponBall {
         this.name = "Wand";
         this.description_brief = "Has a wand that uses one of 4 random spells each time it activates - a spread of icicles, a fireball, a salvo of bouncing poison barbs or chaining lightning.";
         this.level_description = "Reduces the delay between spell casts.";
-        this.max_level_description = "Upgrades each spell - more icicles, larger fireball, barbs hit up to twice, more lightning chains, more damaging black ball.";
+        this.max_level_description = "Upgrades spells - more icicles, larger fireball, more lightning chains, more damaging black ball.";
         this.ult_description = "Summons a terrifying, dense black ball."
 
         this.quote = "Chat did you see that guy lmao what a loser";
@@ -8454,7 +8799,7 @@ class WandBall extends WeaponBall {
         this.entry_animation_offset = ANIMATION_STANDARD_DATA[this.entry_animation].offset;
         this.entry_animation_keyframes = ANIMATION_STANDARD_DATA[this.entry_animation].keyframes;
 
-        this.ult_cost = DEFAULT_ULT_COST * 0.7;
+        this.ult_cost = DEFAULT_ULT_COST * 0.825;
         this.ult_line = [
             {
                 text: "Lmao hey no but like...",
@@ -8495,7 +8840,7 @@ class WandBall extends WeaponBall {
         this.damage_base = 1;
         this.speed_base = 180;
 
-        this.cast_delay_max = [1.6 - (this.level * 0.011), 3.175 - (this.level * 0.022)];
+        this.cast_delay_max = [1.6 - (this.level * 0.0075), 3.175 - (this.level * 0.015)];
         this.cast_delay = random_float(...this.cast_delay_max, this.board.random);
 
         this.cast_flash_timeout = 0;
@@ -8512,8 +8857,8 @@ class WandBall extends WeaponBall {
             this.pick_next_spell();
 
         this.icicle_damage = 10;
-        this.additional_icicle_count = 2;  // 2 on each side plus the main one so 5 total
-        this.icicle_velocity = 10000;
+        this.additional_icicle_count = 3;  // 3 on each side plus the main one so 7 total
+        this.icicle_velocity = 9000;
         this.icicle_velocity_per_additional = -1000;
         this.icicle_angle_per_additional = deg2rad(7.5);
         this.icicle_delay_per_additional = 0.05;
@@ -8967,6 +9312,10 @@ class WandBlackBall extends WeaponBall {
         this.rotation_speed = 0;
     }
 
+    get_jelly_particle_direction_angle() {
+        return 0;
+    }
+
     update_particles(time_delta) {
         super.update_particles(time_delta);
 
@@ -9164,7 +9513,7 @@ class AxeBall extends WeaponBall {
         ];
 
         this.ult_cutscene_duration = 3.6;
-        this.ult_cost = DEFAULT_ULT_COST * 0.9;
+        this.ult_cost = DEFAULT_ULT_COST * 1.1;
         this.ult_line = [
             {
                 text: "You watching?!",
@@ -9392,6 +9741,7 @@ class AxeBall extends WeaponBall {
 
                     target.add_event_listener("collide_wall", (b, line) => {
                         this.hit_other(target, 998);
+                        make_generic_splat(this.board, target, this.ult_dmg2);
 
                         trail.on = false;
                         b.apply_hitstop(BASE_HITSTOP_TIME * 8);
@@ -9423,6 +9773,7 @@ class AxeBall extends WeaponBall {
                     target.set_velocity(new Vector2(46000, 0).rotate(this.weapon_data[0].angle + (Math.PI * 0.49 * last_sign)))
 
                     this.hit_other(target, 997);
+                    make_generic_splat(this.board, target, this.ult_dmg1);
                     target.apply_invuln(BALL_INVULN_DURATION);
 
                     return false;
@@ -9562,7 +9913,7 @@ class ShotgunBall extends WeaponBall {
         this.name = "Shotgun";
         this.description_brief = "Shoots a shotgun that fires high-spread bullets which cannot be parried. Each shot knocks back the shooter.";
         this.level_description = "Increases bullet damage.";
-        this.max_level_description = "Shoots twice as many bullets.";
+        this.max_level_description = "Shoots 8 additional bullets per shot.";
         this.ult_description = "Fires a shotgun salvo then shoots the bullets again (frame-perfect trick), turning the center pellet into an explosive projectile and the rest into high-power slugs.";
         
         this.quote = "...Target eliminated.";
@@ -9580,7 +9931,7 @@ class ShotgunBall extends WeaponBall {
 
         this.default_colour = Colour.from_hex("#ffe0b6")
 
-        this.tier = TIERS.A;
+        this.tier = TIERS.A
         if (level >= AWAKEN_LEVEL) {
             this.tier = TIERS.APLUS;
         }
@@ -9599,7 +9950,7 @@ class ShotgunBall extends WeaponBall {
         this.entry_animation_keyframes = ANIMATION_STANDARD_DATA[this.entry_animation].keyframes;
 
         this.ult_cutscene_duration = 2.75;
-        this.ult_cost = DEFAULT_ULT_COST * 1.075;
+        this.ult_cost = DEFAULT_ULT_COST * 1.25;
         this.ult_line = [
             {
                 text: "...hah...",
@@ -9630,29 +9981,29 @@ class ShotgunBall extends WeaponBall {
             new Vector2(90, -12),
         ]
 
-        this.proj_damage_base = 3 + (this.level * 0.03);
+        this.proj_damage_base = 3 + (this.level * 0.02);
         this.speed_base = 80;
 
-        this.shot_cooldown_max = 0.77;
+        this.shot_cooldown_max = 0.8;
         this.shot_cooldown = this.shot_cooldown_max;
 
-        this.num_bullets = 9;
+        this.num_bullets = 10;
         if (this.level >= AWAKEN_LEVEL) {
-            this.num_bullets *= 2;
+            this.num_bullets += 8;
         }
 
         this.width_range = [12, 20];
 
         this.bullet_spread = deg2rad(25);
 
-        this.ult_pellets = 12;
-        this.ult_damage = 3;
-        this.ult_main_damage = 10; // explosion and impact
+        this.ult_pellets = 10;
+        this.ult_damage = 2;
+        this.ult_main_damage = 7; // explosion and impact
         this.ult_bullet_speed = 26000;
         this.ult_main_bullet_speed = 50000;
 
-        this.ult_original_rot = null;
-        this.ult_original_offset = null;
+        this.ult_original_rot = 0;
+        this.ult_original_offset = Vector2.zero;
     }
 
     recoil_movement() {
@@ -9719,6 +10070,9 @@ class ShotgunBall extends WeaponBall {
             return;
         }
 
+        this.ult_original_rot = this.weapon_data[0].angle;
+        this.ult_original_offset = this.weapon_data[0].offset;
+
         let pointing_vector = target.position.sub(this.position);
         let pointing_angle = positive_mod(pointing_vector.angle(), Math.PI * 2);
 
@@ -9765,6 +10119,9 @@ class ShotgunBall extends WeaponBall {
 
         this.board.set_cutscene_timer(new Timer(b => {
             play_audio("dink3", 0.3);
+
+            this.ult_original_rot = this.weapon_data[0].angle;
+            this.ult_original_offset = this.weapon_data[0].offset;
 
             // main bullet
             let firing_offset = this.firing_offsets[0].mul(this.weapon_data[0].size_multiplier).rotate(this.weapon_data[0].angle);
@@ -9911,7 +10268,7 @@ class SpearBall extends WeaponBall {
         ];
 
         // this.ult_cutscene_duration = 5;
-        this.ult_cost = DEFAULT_ULT_COST * 1;
+        this.ult_cost = DEFAULT_ULT_COST * 1.1;
         this.ult_line = [
             {
                 text: "Everyone watching? ",
@@ -10163,7 +10520,8 @@ class RosaryBall extends WeaponBall {
         this.description_brief = "Has no functional weapon! Periodically releases a burst that heals allies. Summons random balls with reduced health to assist in battle. Summoned balls burn in holy fire if their master dies.";
         this.level_description = "Healing burst is more frequent. Summoned balls also gain level bonuses.";
         this.max_level_description = "Summoned balls also gain awakening bonuses. Ball summoning delay is halved.";
-        this.ult_description = "Summons an aether-touched ball with double HP then fades into the aetherplane until the summoned ball dies or after a duration. While in the aetherplane, Rosary is intangible, stationary and invulnerable.";
+        this.ult_description = "Summons an aether-touched ball with bonus HP, then fades into the aetherplane and becomes invulnerable until the summoned ball dies or after a duration.";
+        this.ult_level_description = "Ultimate cost reduces based on missing HP. Aether-touched ball gains bonus stats.";
         
         this.quote = "For this victory I may thank only the Ball Above All. Praise be.";
 
@@ -10200,6 +10558,8 @@ class RosaryBall extends WeaponBall {
 
         this.ult_cutscene_duration = 5.7;
         this.ult_cost = DEFAULT_ULT_COST * 0.2;
+        this.original_ult_cost = this.ult_cost;
+
         this.ult_line = [
             {
                 text: "Great and gracious Ball Above All,",
@@ -10264,6 +10624,13 @@ class RosaryBall extends WeaponBall {
 
         this.children = [];
 
+        this.ult_cost_low_hp_reduction = (
+            0.5 * (this.level / 99)
+        );
+
+        // disabled
+        this.ult_anointed_ball_bonus_stats = 1 + (0.25 * (this.level / 99));
+        
         this.ult_anoint_next_ball = false;
         this.ult_anointed_ball = null;
         this.ult_rift_duration = 16;
@@ -10498,8 +10865,13 @@ class RosaryBall extends WeaponBall {
             this.ult_anointed_ball = this.summoned_ball;
             this.ult_anoint_next_ball = false;
 
-            this.summoned_ball.max_hp *= 2;
-            this.summoned_ball.hp *= 2;
+            this.summoned_ball.max_hp = Math.ceil(this.summoned_ball.max_hp * 1.5);
+            this.summoned_ball.hp = Math.ceil(this.summoned_ball.hp * 1.5);
+
+            this.summoned_ball.temp_stat_modifiers.damage_bonus *= this.ult_anointed_ball_bonus_stats;
+            this.summoned_ball.temp_stat_modifiers.defense_bonus *= this.ult_anointed_ball_bonus_stats;
+            this.summoned_ball.temp_stat_modifiers.ailment_resistance *= this.ult_anointed_ball_bonus_stats;
+            this.summoned_ball.temp_stat_modifiers.timespeed_mult *= this.ult_anointed_ball_bonus_stats;
         }
 
         this.children.push(this.summoned_ball);
@@ -10513,9 +10885,15 @@ class RosaryBall extends WeaponBall {
         this.summon_current_dur = 0;
 
         this.speed_base = random_float(...this.speed_range, this.board.random);
-    } 
+    }
 
     weapon_step(board, time_delta) {
+        this.ult_cost = this.original_ult_cost * (
+            (1 - this.ult_cost_low_hp_reduction) + (
+                this.ult_cost_low_hp_reduction * (this.hp / this.max_hp)
+            )
+        )
+
         if (this.ult_in_rift) {
             // console.log("hi")
             this.handle_summon_particle(time_delta);
@@ -10918,6 +11296,7 @@ class FishingRodBall extends WeaponBall {
             // rupture
             super.hit_other(other, 0, 0);
             this.apply_rupture(other, this.hook_reel_rupture);
+            make_generic_splat(this.board, other, this.hook_reel_rupture);
             play_audio("impact");
 
             // explosive force
@@ -11074,10 +11453,10 @@ class FishingRodBall extends WeaponBall {
         ];
 
         // Roll for a prefix, then roll for a suffix.
-        // Prefix chance is 40%, suffix chance is 40%. Rolled separately.
+        // Prefix chance is 60%, suffix chance is 60%. Rolled separately.
         let wants_suffix = false;
         for (let i=0; i<2; i++) {
-            if (this.board.random() < 0.4) {
+            if (this.board.random() < 0.6) {
                 let possible_affixes = Object.keys(FishingRodBall.FISHAFFIXES).filter(k => {
                     return FishingRodBall.FISHAFFIXES[k][2] == wants_suffix && !affixes.some(ak => ak[0] == k)
                 });
@@ -11490,8 +11869,9 @@ class FryingPanBall extends WeaponBall {
         this.name = "Frying Pan";
         this.description_brief = "Cooks up delicious delicacies that heal allies or self and burn enemies. The pan does a lot of damage on hit too!";
         this.level_description = "Reduces cooking time and increases the chance of making multiple foods at once.";
-        this.max_level_description = "+1 base delicacy per toss. Delicacies bounce on hit, giving them a chance to hit again.";
+        this.max_level_description = "+1 base delicacy per toss. Delicacies bounce on hit and up to once on the ground, giving them a chance to hit again.";
         this.ult_description = "Heats up to scalding temperatures, increasing cook speed and firing two additional flame projectiles per cook."
+        this.ult_level_description = "Flames apply slightly more burn.";
 
         this.quote = "You disrupted my energy balance. I had to do this.";
 
@@ -11523,7 +11903,7 @@ class FryingPanBall extends WeaponBall {
             TAGS.CAN_AWAKEN,
         ];
 
-        this.ult_cost = DEFAULT_ULT_COST * 0.7;
+        this.ult_cost = DEFAULT_ULT_COST * 0.6;
         this.ult_line = [
             {
                 text: "I must hone my craft... I must go beyond!",
@@ -11575,8 +11955,8 @@ class FryingPanBall extends WeaponBall {
 
         this.pan_toss_projectile_speed = [5000, 10000];
         this.pan_toss_projectile_count_base = 1;
-        this.pan_toss_projectile_count_inc_chance = 0.5 + (this.level * 0.0025);
-        this.pan_toss_projectile_count_chance_reduction = 0.5 + (this.level * 0.001);
+        this.pan_toss_projectile_count_inc_chance = 0.5 + (this.level * 0.0035);
+        this.pan_toss_projectile_count_chance_reduction = 0.5 + (this.level * 0.0015);
 
         this.predicted_projectiles = this.calculate_predicted_projectiles();
 
@@ -11586,8 +11966,8 @@ class FryingPanBall extends WeaponBall {
         this.damage_base = 5;
         this.speed_base = 100;
 
-        this.proj_damage_base = 0.2;
-        this.proj_heal_base = 3;
+        this.proj_damage_base = 0.175;
+        this.proj_heal_base = 4;
 
         this.sprite_suffix = ""
 
@@ -11619,8 +11999,10 @@ class FryingPanBall extends WeaponBall {
         ])
 
         this.ult_active_time = 0;
-        this.ult_max_active_time = 8;
-        this.ult_flame_projectile_dmg = 0.1;
+        this.ult_max_active_time = 10;
+        this.ult_flame_projectile_dmg = 0.15 + (
+            0.05 * (this.level / 99)
+        );
         this.ult_particle_time = 0;
         this.ult_particle_time_max = 0.001;
     }
@@ -11642,7 +12024,7 @@ class FryingPanBall extends WeaponBall {
         let temp_random = get_seeded_randomiser(this.board.random_seed);
 
         let projs = 0;
-        let cnt = 10000;
+        let cnt = 100000;
         for (let i=0; i<cnt; i++) {
             projs += this.get_projectiles_from_toss(temp_random);
         }
@@ -11752,7 +12134,7 @@ class FryingPanBall extends WeaponBall {
 
                         if (this.ult_active_time > 0) {
                             play_audio("firemagic1", 0.05);
-                            for (let i=0; i<8; i++) {
+                            for (let i=0; i<10; i++) {
                                 let newangle = angle + deg2rad(random_float(-15, 15, this.board.random));
                             
                                 this.board.spawn_projectile(new PanUltProjectile(
@@ -11869,11 +12251,12 @@ class CardsBall extends WeaponBall {
         super(board, mass, radius, colour, bounce_factor, friction_factor, player, level, reversed);
     
         this.name = "Cards";
-        this.description_brief = "Draws random cards from a deck which rotate around as damaging projectiles. Hits with rotating cards speed up draws. Once five cards are drawn, evokes an effect based on the best poker hand in the set. Completing a Pair or Two Pair grants +1 luck permanently. Junk grants +2.";
-        this.level_description = "Increases card draw and reshuffle speed. Every 25 levels allows another hand draw from the deck before shuffling.";
+        this.description_brief = "Draws cards from a deck which rotate around as damaging projectiles. Hits with rotating cards speed up draws. Once seven cards are drawn, evokes an effect based on the best poker hand in the set. Completing a Pair or Two Pair grants +1 luck permanently. Junk grants +2.";
+        this.level_description = "Increases card draw and reshuffle speed.";
         this.max_level_description = "Starts with +8 luck.";
         this.ult_description = "Plays a round of solo blackjack. Gains cumulative bonuses when approaching 21, but takes damage on bust!"
-        
+        this.ult_level_description = "Improves heal, projectile damage and burn intensity.";
+
         this.quote = "...Is this your card? Well, I suppose it doesn't matter now.";
 
         this.pronoun = PRONOUN.HE;
@@ -11922,14 +12305,14 @@ class CardsBall extends WeaponBall {
             new BallWeapon(1, "deck", [])
         ];
 
-        this.draw_delay_max = 1 - (this.level * 0.0035);
+        this.draw_delay_max = 1 - (this.level * 0.005);
         this.draw_delay = this.draw_delay_max;
 
-        this.shuffle_delay_max = 1.25 - (this.level * 0.0075);
+        this.shuffle_delay_max = 1.25 - (this.level * 0.01);
         this.shuffle_delay = this.shuffle_delay_max;
 
         this.draws = 0;
-        this.draws_max = 1 + Math.floor((this.level+1) / 25);
+        this.draws_max = 1;
 
         this.handsize = 7;
 
@@ -11981,7 +12364,8 @@ class CardsBall extends WeaponBall {
         this.threekind_chain_lightning_distance = 1000;
         this.threekind_chain_lightning_spread = deg2rad(45);
     
-        this.straight_buff_dur = 8;
+        this.straight_buff_dur = 7.5;
+        this.straight_stats_mul = 2;
 
         this.flush_projs = 2;
         this.flush_proj_angle_start = deg2rad(-22.5);
@@ -12000,14 +12384,20 @@ class CardsBall extends WeaponBall {
         this.straightflush_hits_dmg = 1;
         this.straightflush_finisher_dmg = 20;
 
-        this.ult_17_heal = 10;
-        this.ult_18_projcnt = 3;
-        this.ult_18_damage = this.pair_proj_damage;
+        this.ult_pos_improvement = 1 + (
+            1 * (this.level / 99)
+        )
+
+        this.ult_17_heal = 20 * this.ult_pos_improvement;
+        this.ult_18_projcnt = 6;
+        this.ult_18_damage = this.pair_proj_damage * this.ult_pos_improvement;
         this.ult_19_luckmul = 2;
-        this.ult_20_burn = 4;
+        this.ult_20_burn = 4 * this.ult_pos_improvement;
         this.ult_21_dmg_mul = 2;
-        this.ult_bust_burn = 4;
-        this.ult_bust_dmg = 20;
+        this.ult_bust_burn = 2;
+        this.ult_bust_dmg = 12;
+        
+        this.fh_children = [];
     }
 
     late_setup() {
@@ -12224,8 +12614,8 @@ class CardsBall extends WeaponBall {
                     resolution_wait_time = 0.07 * txt.length;
 
                     this.board.set_cutscene_timer(new Timer(b => {
-                        play_audio("holy1", 0.2, 3).then(o => sources.push(o.obj.source));
-                        play_audio("holy2", 0.2, 3).then(o => sources.push(o.obj.source));
+                        play_audio("holy1", 0.2, 3).then(o => sources.push(o?.obj?.source));
+                        play_audio("holy2", 0.2, 3).then(o => sources.push(o?.obj?.source));
                     }, resolution_wait_time - 2));
                 }
 
@@ -12240,7 +12630,7 @@ class CardsBall extends WeaponBall {
                 let dialogue = wait_dialogue[Math.max(16, sum) - 16];
 
                 if (wait_dialogue_line == 0) {
-                    let chance_to_hit = Math.pow(0.5, Math.max(16, sum) - 16);
+                    let chance_to_hit = Math.pow(0.4, Math.max(16, sum) - 16);
                     if (this.board.random() < chance_to_hit) {
                         wait_hit = true;
                     } else {
@@ -12329,7 +12719,7 @@ class CardsBall extends WeaponBall {
             this.make_generic_burst_particles(deckpos, this, Colour.red, 32);
             this.board.set_timer(new Timer(b => {
                 if (sources) {
-                    sources.forEach(s => s.stop());
+                    sources.forEach(s => s?.stop());
                 }
                 
                 play_audio("wall_smash", 0.1);
@@ -12342,6 +12732,8 @@ class CardsBall extends WeaponBall {
                 ), this.position);
 
                 this.hit_other(this, 998, this.ult_bust_dmg);
+                make_generic_splat(this.board, this, this.ult_bust_dmg);
+
                 this.apply_burn(this, this.ult_bust_burn, "");
 
                 this.apply_hitstop(BASE_HITSTOP_TIME * 2);
@@ -12864,6 +13256,8 @@ class CardsBall extends WeaponBall {
     }
 
     weapon_step(board, time_delta) {
+        this.fh_children = this.fh_children.filter(c => c.hp > 0);
+
         // rotate the weapon
         this.weapon_data[0].angle = !this.reversed ? 0 : Math.PI;
 
@@ -12897,7 +13291,7 @@ class CardsBall extends WeaponBall {
             while (this.draw_delay <= 0 && max_draws > 0) {
                 max_draws++;
 
-                if (this.projs.length >= this.handsize) {
+                if (this.projs.length >= this.handsize || this.luck_lookahead_amt > this.deck.length-1) {
                     this.draw_delay += this.draw_delay_max;
                     this.draws += 1;
                     // figure out hand and activate effect
@@ -12907,7 +13301,11 @@ class CardsBall extends WeaponBall {
 
                     /** @type {[number, string, boolean, number, [number]]} */
                     let hand = this.cur_calced_hand;
-                    if (hand[1] == "Junk") {
+                    if (!hand) {
+                        hand = [0, "Junk"];
+                    }
+
+                    if (!hand || hand[1] == "Junk") {
                         play_audio("evokefail", 0.25);
                     } else {
                         play_audio("evoke", 0.25);
@@ -12966,10 +13364,14 @@ class CardsBall extends WeaponBall {
                                 }
                             });
 
-                            this.temp_stat_modifiers.damage_bonus *= 2;
-                            this.temp_stat_modifiers.defense_bonus *= 2;
-                            this.temp_stat_modifiers.ailment_resistance *= 2;
-                            this.temp_stat_modifiers.timespeed_mult *= 2;
+                            // this.temp_stat_modifiers.damage_bonus *= this.straight_stats_mul;
+                            this.temp_stat_modifiers.defense_bonus *= this.straight_stats_mul;
+                            this.temp_stat_modifiers.ailment_resistance *= this.straight_stats_mul;
+
+                            let applied_ts_mult = this.temp_stat_modifiers.timespeed_mult >= 4;
+                            if (applied_ts_mult) {
+                                this.temp_stat_modifiers.timespeed_mult *= this.straight_stats_mul;
+                            }
 
                             let particles_angle_diff = deg2rad(22.5);
                             let dur = this.straight_buff_dur;
@@ -12987,10 +13389,13 @@ class CardsBall extends WeaponBall {
 
                             board.set_timer(new Timer(b => {
                                 // return stats to normal
-                                this.temp_stat_modifiers.damage_bonus /= 2;
+                                // this.temp_stat_modifiers.damage_bonus /= 2;
                                 this.temp_stat_modifiers.defense_bonus /= 2;
                                 this.temp_stat_modifiers.ailment_resistance /= 2;
-                                this.temp_stat_modifiers.timespeed_mult /= 2;
+
+                                if (applied_ts_mult) {
+                                    this.temp_stat_modifiers.timespeed_mult /= 2;
+                                }
                             }, dur))
 
                             break;
@@ -13027,6 +13432,10 @@ class CardsBall extends WeaponBall {
                             let n = this.fullhouse_num;
                             let proto = SordBall;
                             for (let i=0; i<n; i++) {
+                                // hard cap of 20 children to prevent runaway spawning
+                                if (this.fh_children.length > 20)
+                                    continue;
+
                                 let proj = this.projs[i];
                                 let new_ball = new proto(
                                     board, this.mass * 0.6, this.radius * 0.6, this.colour,
@@ -13061,7 +13470,9 @@ class CardsBall extends WeaponBall {
                                 new_ball.cache_weapon_offsets();
                                 new_ball.cache_hitboxes_offsets();
 
-                                new_ball.set_skin(seeded_random_from_array(["Default", ...proto.AVAILABLE_SKINS], this.board.random))
+                                new_ball.set_skin(seeded_random_from_array(["Default", ...proto.SELECTABLE_SKINS_FOR_CARDS], this.board.random))
+
+                                this.fh_children.push(new_ball);
 
                                 board.spawn_ball(new_ball, pos);
                             }
@@ -13247,7 +13658,7 @@ class CardsBall extends WeaponBall {
 
                     let card = null;
                     let lookahead = this.luck_lookahead_cnt;
-                    let times = this.luck_lookahead_amt;
+                    let times = Math.min(this.deck.length-1, this.luck_lookahead_amt);
                     if (this.hand.length + lookahead == this.handsize) {
                         // console.log(`Doing lookahead: ${lookahead} x${times}`)
                         // try 3 times to pick a card, choose the one with the best hand
@@ -13435,7 +13846,7 @@ class TranslocatorBall extends WeaponBall {
         this.name = "Translocator";
         this.description_brief = "Throws a teleportation device, then teleports to it after a short delay, or when it takes damage. Teleporting into an enemy deals heavy damage. Able to dodge attacks on a cooldown, warping behind the attacker and throwing knives.";
         this.level_description = "Reduces the cooldowns of teleportation and dodging.";
-        this.max_level_description = "Throws a fan of knives after teleporting.";
+        this.max_level_description = "Throws a fan of knives that deal 3 damage each after teleporting.";
         this.ult_description = "Overcharges the translocator to work at incredible speeds. While overcharged, dodge cooldown is near-instant and each teleport also triggers a volley of knives."
         
         this.quote = "i] ;fIfeel a lllit'le b@it   uhhhhhh  =2]wooozy/.,";
@@ -13473,7 +13884,7 @@ class TranslocatorBall extends WeaponBall {
         this.entry_animation_keyframes = ANIMATION_STANDARD_DATA[this.entry_animation].keyframes;
         this.entry_animation_size_mult = ANIMATION_STANDARD_DATA[this.entry_animation].size_mult;
 
-        this.ult_cost = DEFAULT_ULT_COST * 0.7;
+        this.ult_cost = DEFAULT_ULT_COST * 0.85;
         this.ult_line = [
             {
                 text: "uo;h  h    - wh   whats g",
@@ -13504,7 +13915,7 @@ class TranslocatorBall extends WeaponBall {
         this.damage_base = 1;
         this.speed_base = 160;
         
-        this.teleport_throw_cooldown_max = 1.4 - (this.level * 0.004);
+        this.teleport_throw_cooldown_max = 1.4 - (this.level * 0.006);
         this.teleport_throw_cooldown = this.teleport_throw_cooldown_max;
         
         this.teleport_delay_max = 0.75;
@@ -13513,7 +13924,7 @@ class TranslocatorBall extends WeaponBall {
         this.translocator_obj = null;
         this.translocator_velocity = 7000;
 
-        this.dodge_cooldown_max = 10 - (this.level * 0.015);
+        this.dodge_cooldown_max = 10 - (this.level * 0.02);
         this.dodge_cooldown = 0;
 
         this.telefrag_damage = 7;
@@ -13526,11 +13937,12 @@ class TranslocatorBall extends WeaponBall {
         this.knife_velocity_range = [10000, 17000];
 
         this.awaken_knife_count = 24;
+        this.awaken_knife_dmg_mul = 3;
 
-        this.ult_dodge_cooldown_max = 0.1;
-        this.ult_knives = [4, 7];
+        this.ult_dodge_cooldown_max = 0.75;
+        this.ult_knives = [3, 6];
 
-        this.ult_duration_max = 5;
+        this.ult_duration_max = 3;
         this.ult_duration = 0;
         this.ult_particles_delay = 0;
         this.ult_particles_delay_max = 0.05;
@@ -13775,7 +14187,7 @@ class TranslocatorBall extends WeaponBall {
                         let target_vector = random_on_circle(1, b.random);
 
                         b.spawn_projectile(new TranslocatorKnifeProjectile(
-                            b, ball, 0, ball.position, ball.knife_damage,
+                            b, ball, 0, ball.position, ball.knife_damage * ball.awaken_knife_dmg_mul,
                             0.75, target_vector, random_float(...ball.knife_velocity_range, b.random),
                             Vector2.zero
                         ), ball.position)
@@ -13839,7 +14251,7 @@ class TranslocatorBall extends WeaponBall {
     }
 
     check_dodge(other) {
-        if (this.dodge_cooldown <= 0) {
+        if (this.dodge_cooldown <= 0 && !this.allied_with(other)) {
             play_audio("translocator_dodge", 0.5);
 
             this.dodge_cooldown = this.dodge_cooldown_max;
@@ -14060,6 +14472,7 @@ class DrillBall extends WeaponBall {
         ];
 
         this.ult_cost = DEFAULT_ULT_COST * 1.2;
+        this.original_ult_cost = this.ult_cost;
         this.ult_line = [
             {
                 text: "This ball's magma burns with flames!",
@@ -14154,6 +14567,11 @@ class DrillBall extends WeaponBall {
         this.ult_explosion_delay_max = 0.1;
 
         this.ult_spoke_final = false;
+        this.ult_damage_mul = 0.7;
+        this.ult_speed_mul = 2;
+
+        this.ult_target = null;
+        this.ult_target_lock_duration = 0.1;
 
         this.ult_dash_start = 0;
     }
@@ -14189,6 +14607,8 @@ class DrillBall extends WeaponBall {
 
         let targetball = target[0];
         let targetdist = Math.sqrt(target[1]);
+        
+        this.ult_target = targetball;
 
         let target_vector = targetball.position.sub(this.position);
         let target_position = targetball.position.add(
@@ -14412,6 +14832,8 @@ class DrillBall extends WeaponBall {
     }
 
     weapon_step(board, time_delta) {
+        // this.ult_cost = this.original_ult_cost * (0.5 + (0.5 * (this.hp / this.max_hp)))
+
         if (this.weapon_data.length <= 0) {
             return;
         }
@@ -14563,7 +14985,7 @@ class DrillBall extends WeaponBall {
                     this.dash_duration -= time_delta;
                     let factor = Math.min(1, Math.max(0, (this.ult_dash_duration_max - this.dash_duration) * 4));
                     this.set_velocity(
-                        new Vector2(this.dash_velocity * factor, 0).rotate(
+                        new Vector2(this.dash_velocity * factor * this.ult_speed_mul, 0).rotate(
                             this.weapon_data[0].angle
                         )
                     );
@@ -14736,8 +15158,16 @@ class DrillBall extends WeaponBall {
         this.damage = this.damage_base + (this.damage_per_speed * this.velocity.magnitude());
         this.damage *= this.temp_dmg_mult;
 
-        if (this.ulted)
-            this.damage *= 0.6;
+        if (this.ulted) {
+            this.damage *= this.ult_damage_mul;
+
+            this.ult_target_lock_duration -= time_delta;
+            if (this.ult_target_lock_duration > 0 && this.ult_target) {
+                let target_vector = this.ult_target.position.sub(this.position);
+                let target_rotation = target_vector.angle();
+                this.weapon_data[0].angle = target_rotation;
+            }
+        }
     }
 
     hit_other(other, with_weapon_index) {
@@ -14751,6 +15181,11 @@ class DrillBall extends WeaponBall {
 
             this.hitstop = BASE_HITSTOP_TIME * 0.3;
             other.hitstop = BASE_HITSTOP_TIME * 0.3;
+
+            other.jiggle_forces.forEach(jf => {
+                jf.position += 0.75 * (1 - jf.position);
+                jf.force *= 0.5;
+            })
 
             this.sparks_animation();
         } else {
@@ -14807,7 +15242,7 @@ class DrillBall extends WeaponBall {
             )
         } else {
             let barsiz = 16;
-            let num_cells = Math.ceil(barsiz * (this.burrow_cooldown / this.burrow_cooldown_max));
+            let num_cells = Math.min(barsiz, Math.ceil(barsiz * (this.burrow_cooldown / this.burrow_cooldown_max)));
             let num_empty = barsiz - num_cells;
             this.write_desc_line(
                 `Burrow cooldown: ${this.burrow_cooldown.toFixed(1)}s [${"#".repeat(num_cells)}${" ".repeat(num_empty)}]`,
@@ -14848,9 +15283,10 @@ class WrenchBall extends WeaponBall {
         this.name = "Wrench";
         this.description_brief = "Successfully hitting enemies with the wrench grants metal. Metal is consumed to build turrets which automatically shoot, or to upgrade existing turrets.";
         this.level_description = "Increases metal gain on hit.";
-        this.max_level_description = "Damage from turrets also contributes a reduced amount of metal.";
+        this.max_level_description = "Turrets are built at level 2 instead of level 1.";
         this.ult_description = "Rapidly builds and upgrades more turrets for free, ignoring the normal build order.";
-        
+        this.ult_level_description = "Chance to build turrets an additional tier higher."
+
         this.quote = "Dispenser? Never heard of anythin' like that.\nYa sure yer not confusin' me for someone else?";
 
         this.pronoun = PRONOUN.HE;
@@ -14871,7 +15307,7 @@ class WrenchBall extends WeaponBall {
             this.tier = TIERS.APLUS;
         }
 
-        this.ult_cost = DEFAULT_ULT_COST * 0.2;
+        this.ult_cost = DEFAULT_ULT_COST * 0.35;
         this.ult_line = [
             {
                 text: "Whoo! ",
@@ -14925,23 +15361,30 @@ class WrenchBall extends WeaponBall {
         this.speed_base = 120;
 
         this.metal = 0;
-        this.metal_gain_on_hit = 50 + (this.level * 1);
-        this.metal_gain_on_turret_hit = 10;
+        this.metal_gain_on_hit = 50 + (this.level * 2);
+        this.metal_gain_on_turret_hit = 20;
         this.build_times = 0;
 
         this.metal_threshold = 50;
-        this.metal_threshold_growth = 5;
+        this.metal_threshold_growth = 8;
 
         this.children = [];
 
-        this.ult_new_turrets = 3;
-        this.ult_turret_upgrades = 4;
+        this.ult_new_turrets = 2;
+        this.ult_turret_upgrades = 3;
+        this.ult_new_turret_tier_up_chance = 1 * (
+            this.level / 99
+        );
+        // this.ult_metal_bonus = Math.ceil(300 * (
+        //     this.level / 99
+        // ));
     }
 
     resolve_ultimate() {
         for (let i=0; i<this.ult_new_turrets; i++) {
             this.board.set_timer(new Timer(b => {
-                this.build_turret();
+                let bonus_tiers = this.board.random() < this.ult_new_turret_tier_up_chance ? 1 : 0;
+                this.build_turret(bonus_tiers);
             }, i * 0.1));
         }
 
@@ -14950,6 +15393,8 @@ class WrenchBall extends WeaponBall {
                 this.upgrade_turret();
             }, 0.2 + (i * 0.05)));
         }
+
+        this.gain_metal(this.ult_metal_bonus);
     }
 
     gain_metal(amt) {
@@ -14959,7 +15404,7 @@ class WrenchBall extends WeaponBall {
         play_audio("wrench_metal");
     }
 
-    build_turret() {
+    build_turret(bonus_tiers=0) {
         let particle_spawn_pos = this.position.add(
             this.get_weapon_offset(0)
         ).add(
@@ -14976,7 +15421,16 @@ class WrenchBall extends WeaponBall {
             )
         }
 
-        let new_ball = new WrenchTurretLv1Ball(
+        let tier = (this.level >= AWAKEN_LEVEL ? 1 : 0) + bonus_tiers;
+        let proto = [
+            WrenchTurretLv1Ball,
+            WrenchTurretLv2Ball,
+            WrenchTurretLv3Ball,
+            WrenchTurretLv4Ball,
+            WrenchTurretLv5Ball,
+        ][tier];
+
+        let new_ball = new proto(
             this.board, this.radius * 0.4, this.colour,
             this.bounce_factor, this.friction_factor, this.player,
             this.level, this.reversed
@@ -14993,8 +15447,16 @@ class WrenchBall extends WeaponBall {
             ), particle_spawn_pos)
         }
 
+        this.board.spawn_ball(new_ball, turret_pos)
+        new_ball.skip_physics = true;
+        new_ball.render = false;
+        new_ball.collision = false;
+
         this.board.set_timer(new Timer(b => {
-            b.spawn_ball(new_ball, turret_pos)
+            new_ball.skip_physics = false;
+            new_ball.render = true;
+            new_ball.collision = true;
+
             play_audio("wrench_build", 0.2);
         }, 0.2))
     }
@@ -15093,7 +15555,7 @@ class WrenchBall extends WeaponBall {
         )
         if (this.level >= AWAKEN_LEVEL) {
             this.write_desc_line(
-                `Metal on turret hit: +${this.metal_gain_on_turret_hit.toFixed(0)}`,
+                `Builds turrets at level 2 instead of 1.`,
                 true
             )
         }
@@ -15199,7 +15661,8 @@ class WrenchTurretLv1Ball extends WeaponBall {
         let result = super.hit_other_with_projectile(other, with_projectile);
 
         if (with_projectile.source_weapon_index != 999) {
-            if (this.parent.level >= AWAKEN_LEVEL) {
+            // disabled old awaken
+            if (false && this.parent.level >= AWAKEN_LEVEL) {
                 for (let i=0; i<2; i++) {
                     this.board.spawn_particle(new EnergyBurstParticle(
                         this.position, 0.6, entity_sprites.get("powerup_burst_white"), 0, 16, true,
@@ -15410,6 +15873,8 @@ class Projectile {
 
         this.cached_hitboxes_offsets = [];
         this.cache_hitboxes_offsets();
+
+        this.last_position = position;
     }
 
     set_pos(to) {
@@ -15479,6 +15944,10 @@ class Projectile {
         }
         
         return null;
+    }
+
+    update_last_position() {
+        this.last_position = this.position;
     }
 
     physics_step(time_delta) {
@@ -15712,7 +16181,7 @@ class HitscanProjectile extends Projectile {
         this.target_position = pos;
         this.set_hitboxes(this.create_hitboxes(true));
 
-        console.log("collided wall as hitscan")
+        // console.log("collided wall as hitscan")
     }
 }
 
@@ -16922,6 +17391,9 @@ class PanFoodProjectile extends Projectile {
 
         this.can_hit_source = false;
         this.can_hit_source_projs = false;
+
+        this.ground_bounces = this.bounces_max > 0 ? 1 : 0;
+        this.ground_bounce_timeout = 0;
     }
 
     physics_step(time_delta) {
@@ -16945,6 +17417,14 @@ class PanFoodProjectile extends Projectile {
     
         let new_direction_angle = this.direction_angle + ((this.rotation_speed * (Math.PI / 180)) * (this.reversed ? -1 : 1) * time_delta);
         this.set_dir(new Vector2(1, 0).rotate(new_direction_angle));
+
+        this.ground_bounce_timeout -= time_delta;
+        if (this.position.y >= this.board.size.y && this.ground_bounce_timeout <= 0 && this.ground_bounces > 0) {
+            this.try_bounce();
+            this.active = true;
+            this.ground_bounces--;
+            this.ground_bounce_timeout = 0.5;
+        }
     }
 
     try_bounce() {

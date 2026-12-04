@@ -39,7 +39,7 @@ let game_entries = [
 
     new Entry(
         "Burn", Colour.from_hex("#f80"),
-        `Burn is an <span class='link'>ailment</span>. A ball with burn takes damage per second equal to current burn, and takes additional damage from all direct hits (not damage over time) equal to +20% per current burn. This means that a ball will take 1.1x damage at 0.5 burn, and 2x(!) damage at 5 burn. Burn is represented by the character ${AILMENT_CHARS[2]} and, for good reason, is the strongest ailment out of the three.`
+        `Burn is an <span class='link'>ailment</span>. A ball with burn takes damage per second equal to current burn, and takes additional damage from all direct hits (not damage over time) equal to +20% per current burn. This means that a ball will take 1.1x damage at 0.5 burn, and 2x(!) damage at 5 burn. The effect <b>does not expire</b> and will remain until a special effect removes it or the ball is defeated. Burn is represented by the character ${AILMENT_CHARS[2]}. It is the strongest and rarest ailment out of the three.`
     ),
 
     new Entry(
@@ -69,7 +69,7 @@ let game_entries = [
 
     new Entry(
         "Team", Colour.from_hex("#fcf"),
-        "Balls enter battle with a team. Most balls cannot hit, parry or interact with allied team members, but some balls do have the ability to provide beneficial effects to allies. A battle will only end when one <b>team</b> remains, and all balls from the winning team are considered victorious, even if they do not survive to the end of the battle."
+        "Balls enter battle with a team. If the \"[ Default ]\" team is selected, the ball will enter as a unique team made up of only them, but still technically be in one. Most balls cannot hit, parry or interact with allied team members, but some balls do have the ability to provide beneficial (or harmful!) effects to allies. A battle will only end when one <b>team</b> remains, and all balls from the winning team are considered victorious, even if they do not survive to the end of the battle."
     ),
 
     new Entry(

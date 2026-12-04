@@ -16,6 +16,7 @@ const MYSTERIOUS_POWERS = {
     TOUCH_OF_PAIN: "TOUCH_OF_PAIN",
     SHRINKIFY: "SHRINKIFY",
     LARGEIFY: "LARGEIFY",
+    SUMMON: "SUMMON",
 }
 
 const MYSTERIOUS_POWERS_ORDER = [
@@ -26,6 +27,7 @@ const MYSTERIOUS_POWERS_ORDER = [
     MYSTERIOUS_POWERS.TOUCH_OF_PAIN,
     MYSTERIOUS_POWERS.SHRINKIFY,
     MYSTERIOUS_POWERS.LARGEIFY,
+    MYSTERIOUS_POWERS.SUMMON,
 ]
 
 const MYSTERIOUS_POWER_INFO = {
@@ -253,6 +255,34 @@ const MYSTERIOUS_POWER_INFO = {
         },
         desc_fn: (board, power) => {
             return `Growth rate: ${power * 0.25}/s`;
+        }
+    },
+    [MYSTERIOUS_POWERS.SUMMON]: {
+        name: "Summon",
+        power_start: 1,
+        power_min: 1,
+        power_max: 24,
+        effect_click: (board, power, gamepos) => {
+            let pos = gamepos;
+            let balls = main_selectable_balls;
+            let proto = balls[power - 1];
+
+            let ball = new proto(
+                board, GOD.mass, default_ball_radius, GOD.colour,
+                GOD.bounce_factor, GOD.friction_factor, GOD.player,
+                0, board.random() < 0.5
+            );
+
+            board.spawn_ball(ball, pos);
+
+            play_audio("bottle_pop", 0.3);
+        },
+        effect_hold: (board, power, gamepos, time_delta) => {
+            return;
+        },
+        desc_fn: (board, power) => {
+            let balls = main_selectable_balls
+            return `Ball: ${balls[power - 1].name}`;
         }
     },
 }

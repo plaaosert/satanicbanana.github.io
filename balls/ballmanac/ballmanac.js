@@ -98,6 +98,28 @@ function update_ball_info_view(elem, ball_proto) {
     set_with_glitch(elem.querySelector(".ball-game-desc .base"), " " + ball.description_brief);
     set_with_glitch(elem.querySelector(".ball-game-desc .levelup"), " " + ball.level_description);
     set_with_glitch(elem.querySelector(".ball-game-desc .awaken"), " " + ball.max_level_description);
+    set_with_glitch(elem.querySelector(".ball-game-desc .ultimate"), " " + ball.ult_description);
+    set_with_glitch(elem.querySelector(".ball-game-desc .ultlevelup"), " " + ball.ult_level_description);
+
+    if (ball.level_description == "This ball has no levelup effect.") {
+        elem.querySelector(".ball-game-desc .levelup").style.color = "grey";
+    } else {
+        elem.querySelector(".ball-game-desc .levelup").style.color = "";
+    }
+
+    if (ball.max_level_description == "This ball has no awakening effect.") {
+        elem.querySelector(".ball-game-desc .awaken").style.color = "grey";
+    } else {
+        elem.querySelector(".ball-game-desc .awaken").style.color = "";
+    }
+
+    if (ball.ult_cost == -1) {
+        elem.querySelector(".ball-game-desc .ultimate").style.color = "grey";
+        elem.querySelector(".ball-game-desc .ultlevelup").style.color = "grey";
+    } else {
+        elem.querySelector(".ball-game-desc .ultimate").style.color = "";
+        elem.querySelector(".ball-game-desc .ultlevelup").style.color = "";
+    }
 
     set_with_glitch(elem.querySelector(".ball-lore-desc span"), ball.lore_description);
     set_with_glitch(elem.querySelector(".ball-quote-desc span"), `"${ball.weapon_relationship}"`);

@@ -939,6 +939,690 @@ class LaserPointerBall extends WeaponBall {
     }
 }
 
+class FlintlockBall extends WeaponBall {
+    static ball_name = "Flintlock";
+
+    constructor(board, mass, radius, colour, bounce_factor, friction_factor, player, level, reversed) {
+        super(board, mass, radius, colour, bounce_factor, friction_factor, player, level, reversed);
+    
+        this.name = "Flintlock";
+        this.description_brief = "Has a flintlock rifle which infrequently shoots bullets. Must be reloaded after each shot.";
+        this.level_description = "Increases damage and reload speed.";
+        this.max_level_description = "Gains significantly increased melee damage and shoots for free when parrying anything.";
+        this.quote = "I think I'm getting better at this.";
+
+        this.pronoun = PRONOUN.HE;
+        this.tagline = "Ungifted but highly motivated, fighting to the fullest for every victory with an old yet beloved heirloom.";
+        this.description = ""
+        this.lore_description = "Flintlock was content to coast directionless through life until its conclusion, demotivated and talentless, until one inexplicable day. Lounging, watching the Grand Tournament as always, his thoughts drifted to his bonded heirloom flintlock, practically an antique, and saw his child self, fully of joy, reflected back at him through the faded metal. The same day he had joined the Global Open, and the same day he was eliminated in the first round. But that won't stop him now. He'll be back as many times as it takes until they let him in. He will reclaim his future."
+        this.weapon_relationship = "Ha. Not sure why you're interviewing me, but sure. Honestly, I just want to make my past self proud. No matter how long it takes."
+        this.lore_origin = "Center Plane City"
+        this.lore_temperament = "Stubborn"
+        this.lore_affiliation = "Independent"
+        this.lore_alignment = "blue"
+        this.lore_birthday = "1st Jan"
+
+        this.default_colour = Colour.from_hex("#9c64da");
+
+        this.tier = TIERS.C;
+        this.category = CATEGORIES.LOWTIER;
+        this.tags = [
+            TAGS.RANGED,
+            TAGS.OFFENSIVE,
+            TAGS.HITSCAN,
+            TAGS.LEVELS_UP,
+            TAGS.CAN_AWAKEN,
+        ];
+
+        this.weapon_data = [
+            new BallWeapon(1, "flintlock", [
+                {pos: new Vector2(56, 64), radius: 12},
+                {pos: new Vector2(72, 60), radius: 8},
+            ])
+        ];
+
+        this.weapon_data[0].offset = new Vector2(-30, 0);
+
+        // scales based on STARTING_HP
+        this.max_hp = this.max_hp * (35 / 100);
+        this.hp = this.max_hp;
+
+        this.played_reload_sound = true;
+        this.reload_duration_max = 1.6 - (this.level * (0.3 / 100));
+        this.reload_duration = 0;
+        this.stored_reload_duration = null;
+
+        this.projectile_damage = 6 + (this.level * (4 / 100));
+
+        this.damage_base = 1;
+        if (this.level >= AWAKEN_LEVEL) {
+            this.damage_base = 5;
+        }
+
+        this.speed = 100;
+
+        this.recoil_speed = 0;
+        this.recoil_speed_max = [240, 360];
+        this.recoil_recovery = 360;
+        this.additional_recoil_recovery = [900, 2];
+
+        this.fire_delay_max = 0.3;
+        this.fire_delay = this.fire_delay_max;
+
+        this.shots_max = 2;
+        this.shots = this.shots_max;
+
+        this.proj_proto = FlintlockProjectile;
+
+        this.base_bounces = 2;
+        this.bonus_bounces = 0;
+    }
+
+    get_ammo(amt=null) {
+        // if reloading, we need to zero out shots first
+        if (this.reload_duration > 0) {
+            this.shots = 0;
+            this.stored_reload_duration = this.reload_duration;
+            this.reload_duration = 0;
+        }
+
+        this.shots = Math.min(this.shots_max, this.shots + (amt ?? this.shots_max));
+    }
+
+    shoot() {
+        console.log("shoot?");
+
+        let pos = this.position.add(this.get_weapon_offset(0));
+        let proj = new this.proj_proto(
+            this.board, this, 0, pos, this.projectile_damage,
+            pos.add(Vector2.forward.mul(10000).rotate(this.weapon_data[0].angle)),
+            this.base_bounces + this.bonus_bounces
+        );
+
+        this.board.spawn_projectile(proj, pos);
+
+        this.recoil_speed += random_float(...this.recoil_speed_max, this.board.random);
+            
+        play_audio(`shotgun${random_int(1, 4, this.independent_random)}`);
+        play_audio(`gun1`);
+    }
+
+    weapon_step(board, time_delta) {
+        // rotate the weapon
+        this.rotate_weapon(0, (this.speed - this.recoil_speed) * time_delta);
+        this.recoil_speed = Math.max(0, this.recoil_speed - (this.recoil_recovery * time_delta));
+        if (this.recoil_speed > this.additional_recoil_recovery[0]) {
+            this.recoil_speed -= time_delta * this.recoil_recovery * this.additional_recoil_recovery[1];
+        }
+
+        if (this.reload_duration > 0) {
+            this.reload_duration -= time_delta;
+            if (this.reload_duration <= 0.8 && !this.played_reload_sound) {
+                play_audio("reload_gun", 0.07);
+                this.played_reload_sound = true;
+            }
+        } else {
+            this.fire_delay -= time_delta;
+            if (this.fire_delay <= 0) {
+                this.fire_delay = this.fire_delay_max;
+
+                this.shoot();
+
+                this.shots--;
+                if (this.shots <= 0) {
+                    this.reload_duration = this.stored_reload_duration ?? this.reload_duration_max;
+                    this.stored_reload_duration = null;
+                    
+                    this.shots = this.shots_max;
+                    this.played_reload_sound = false;
+                }
+            }
+        }
+    }
+
+    hit_other(other, with_weapon_index) {
+        let dmg = this.damage_base;
+        let result = super.hit_other(other, with_weapon_index, dmg);
+
+        return result;
+    }
+
+    parry_weapon(with_weapon_index, other_ball, other_weapon_id) {
+        super.parry_weapon(with_weapon_index, other_ball, other_weapon_id);
+
+        if (this.level >= AWAKEN_LEVEL) {
+            this.board.set_timer(new Timer(b => this.shoot(), 0.05));
+        }
+    }
+
+    parry_projectile(with_weapon_index, projectile) {
+        super.parry_projectile(with_weapon_index, projectile);
+
+        if (this.level >= AWAKEN_LEVEL) {
+            this.board.set_timer(new Timer(b => this.shoot(), 0.05));
+        }
+    }
+
+    render_stats(canvas, ctx, x_anchor, y_anchor, sizedown) {
+        this.start_writing_desc(ctx, x_anchor, y_anchor, sizedown);
+
+        this.write_desc_line(
+            `Shot damage: ${this.projectile_damage.toFixed(2)}`
+        )
+
+        this.write_desc_line(
+            `Melee damage: ${this.damage_base.toFixed(2)}`, this.level >= AWAKEN_LEVEL
+        )
+
+        if (this.reload_duration > 0) { 
+            this.write_desc_line(
+                `Reloading... (${this.reload_duration.toFixed(1)}s)`
+            )
+        } else {
+            this.write_desc_line(
+                `Shooting...  (${this.fire_delay.toFixed(1)}s, ammo: ${this.shots}/${this.shots_max})`
+            )
+        }
+    }
+}
+
+class RoguelikeSeason1BallMortimerBall extends FlintlockBall {
+    static ball_name = "Mortimer";
+
+    constructor(board, mass, radius, colour, bounce_factor, friction_factor, player, level, reversed) {
+        super(board, mass, radius, colour, bounce_factor, friction_factor, player, level, reversed);
+
+        this.name = "Mortimer";
+        this.description_brief = "A highly upgraded version of Flintlock from the plaaoballs Gauntlet #1.";
+        this.quote = "I'm beginning to understand it now."
+        this.max_level_description = "This ball has no awakening effect.";
+
+        this.ult_description = "Fires a powerful shot with 100% accuracy which hits multiple times (triggering on-hit effects).";
+
+        this.category = CATEGORIES.IRREGULAR;
+        this.tier = TIERS.A;
+
+        this.ult_cost = DEFAULT_ULT_COST * 1.2;
+        this.ult_cutscene_duration = 3.5;
+        this.ult_line = [
+            {
+                text: "This is it.",
+                initial_delay: 0,
+                delay_per_char: 0.05
+            },
+            {
+                text: "Get dunked on.",
+                initial_delay: 1,
+                delay_per_char: 0.1,
+                mods: {
+                    newline: true,
+                }
+            }
+        ]
+
+        this.damage_base = 1;
+
+        this.max_hp += 25;
+        this.hp = this.max_hp;
+
+        this.recoil_speed_max = [160, 260];
+        this.shots_max = 3;
+        this.shots = this.shots_max;
+
+        this.shots_heal = 2;
+
+        this.proj_proto = FlintlockReflectingProjectile;
+
+        this.respawns_max = 1;
+        this.respawns = this.respawns_max;
+
+        this.healing_cooldown_max = 1;
+        this.healing_cooldown = this.healing_cooldown_max;
+        this.healing_amount = 3;
+
+        this.sub_ammo = 0;
+        this.sub_ammo_max = 6;
+
+        this.he_enabled = false;
+        this.he_explosion_damage = this.projectile_damage * 2;
+
+        this.plat_enabled = true;
+        this.sacred_enabled = false;
+
+        this.base_bounces = 2;
+        this.bonus_bounces = 0;
+    }
+
+    ultimate_animation(variant) {
+        // quickly lock onto target and make some kind of glowing animation
+        let t_last = this.board.duration_plus_cutscenes;
+        let t_start = this.board.duration_plus_cutscenes;
+
+        let target = this.get_closest_real_enemy_and_distance()[0];
+        if (!target) {
+            return;
+        }
+
+        let pointing_vector = target.position.sub(this.position);
+        let pointing_angle = positive_mod(pointing_vector.angle(), Math.PI * 2);
+
+        this.board.set_cutscene_timer(new Timer(b => {
+            let time_delta = this.board.duration_plus_cutscenes - t_last;
+            t_last = this.board.duration_plus_cutscenes;
+
+            if (this.board.duration_plus_cutscenes - t_start < 1) {
+                return true;
+            }
+
+            let cw_rot = 0;
+            let ccw_rot = 0;
+            let current = this.weapon_data[0].angle;
+            if (pointing_angle > current) {
+                cw_rot = pointing_angle - current;
+                ccw_rot = (current+(Math.PI*2)) - pointing_angle;
+            } else {
+                ccw_rot = current - pointing_angle;
+                cw_rot = pointing_angle - (current-(Math.PI*2));
+            }
+
+            let amt = Math.min(cw_rot, ccw_rot);
+            let factor = 150 * amt;
+
+            // smaller one wins
+            let sign = (cw_rot > ccw_rot ? -1 : 1) * (this.weapon_data[0].reversed ^ this.reversed ? -1 : 1);
+
+            this.rotate_weapon(0, factor * sign * time_delta);
+            this.cache_weapon_offsets();
+            this.cache_hitboxes_offsets();
+
+            if (factor > 0.01)
+                this.create_weapon_afterimage(0);
+
+            if (t_last >= t_start + 2.9) {
+                return false;
+            }
+
+            return true;
+        }, 0.01, true));
+    }
+
+    shoot() {
+        super.shoot();
+
+        this.bonus_bounces++;
+    }
+
+    resolve_ultimate(variant) {
+        let old_proto = this.proj_proto;
+        this.proj_proto = FlintlockUltProjectile;
+
+        let old_damage = this.projectile_damage;
+        this.projectile_damage = 2;
+
+        this.shoot();
+
+        this.projectile_damage = old_damage;
+
+        this.proj_proto = old_proto;
+
+        play_audio("lightningbolt4", 0.4);
+
+        this.reload_duration = this.reload_duration_max;
+        this.shots = this.shots_max;
+        this.played_reload_sound = false;
+
+        let target = this.get_closest_real_enemy_and_distance()[0];
+        if (!target) {
+            return;
+        }
+
+        target.invuln_duration = 0;
+
+        let stashed_hitboxes = this.weapon_data[0].hitboxes;
+        this.weapon_data[0].hitboxes = [];
+        this.board.set_timer(new Timer(b => {
+            this.weapon_data[0].hitboxes = stashed_hitboxes;
+            this.cache_weapon_offsets();
+            this.cache_hitboxes_offsets();
+        }, 0.5));
+
+        this.cache_weapon_offsets();
+        this.cache_hitboxes_offsets();
+    }
+
+    gain_hp(amt, source, bypass_damage_prevention=false) {
+        if (this.sacred_enabled) {
+            // instead of gaining hp, restore ammo
+            this.sub_ammo += amt;
+            while (this.sub_ammo > this.sub_ammo_max) {
+                this.sub_ammo -= this.sub_ammo_max;
+                this.get_ammo(1);
+            }
+
+            return 0;
+        } else {
+            super.gain_hp(amt, source, bypass_damage_prevention);
+        }
+    }
+
+    parry_weapon(with_weapon_index, other_ball, other_weapon_id) {
+        super.parry_weapon(with_weapon_index, other_ball, other_weapon_id);
+    }
+
+    parry_projectile(with_weapon_index, projectile) {
+        super.parry_projectile(with_weapon_index, projectile);
+    }
+
+    weapon_step(board, time_delta) {
+        super.weapon_step(board, time_delta);
+
+        if (this.plat_enabled) {
+            this.shots_max = 1;
+            this.shots = Math.min(this.shots, this.shots_max);
+        }
+
+        if (this.he_enabled) {
+            this.proj_proto = FlintlockHEReflectingProjectile;
+        }
+
+        this.healing_cooldown -= time_delta;
+        while (this.healing_cooldown <= 0) {
+            this.healing_cooldown += this.healing_cooldown_max;
+            this.gain_hp(this.healing_amount, this);
+        }
+    }
+
+    lose_hp(amt, source, bypass_damage_prevention=false) {
+        super.lose_hp(amt, source, bypass_damage_prevention);
+
+        if (this.respawns > 0 && this.hp <= 0) {
+            this.hp = this.max_hp;
+            this.respawns--;
+            this.display = false;
+
+            cutscene_time_stop_dur = 100;
+            set_camera_targets(
+                this.position,
+                this.board.map_config.initial_zoom_level * 1,
+                0.00005,
+                0.02 
+            );
+
+            let pos = this.position.add(new Vector2(256+64, -512));
+            this.board.spawn_particle(new Particle(
+                pos, 0, 2, entity_sprites.get("explosion"),
+                12, 5
+            ), pos).time_locked = false;
+            play_audio("explosion");
+
+            this.board.set_cutscene_timer(new Timer(b => {
+                this.board.spawn_particle(new Particle(
+                    pos, 0, 2,
+                    [...entity_sprites.get("explosion")].reverse(),
+                    12, 5
+                ), pos).time_locked = false;
+
+                play_audio("explosion_reversed");
+            }, 2));
+
+            this.board.set_cutscene_timer(new Timer(b => {
+                this.display = true;
+            }, 3));
+
+            this.board.set_cutscene_timer(new Timer(b => {
+                this.speak_multiline([{
+                    text: "Huh! Neat.",
+                    initial_delay: 0,
+                    delay_per_char: 0.03,
+                    mods: {fading: true}
+                }, {
+                    text: "Back to it, then!",
+                    initial_delay: 0.5,
+                    delay_per_char: 0.03,
+                    mods: {fading: true, newline: true}
+                }], 22, 2);
+            }, 4));
+
+            this.board.set_cutscene_timer(new Timer(b => {
+                cutscene_time_stop_dur = 0;
+                reset_camera_targets();
+            }, 6));
+        }
+    }
+
+    hit_other_with_projectile(other, with_projectile) {
+        let result = super.hit_other_with_projectile(other, with_projectile);
+
+        if (with_projectile.source_weapon_index != 999) {
+            this.bonus_bounces = 0;
+
+            for (let i=0; i<8; i++) {
+                this.board.spawn_particle(new EnergyBurstParticle(
+                    other.position, 0.6, entity_sprites.get("railgun_point"), 0, 16, true,
+                    25000, 120000, this, new Colour(175, 18, 18, 255), 4, 2, 0, true
+                ), other.position)
+            }
+
+            this.board.set_timer(new Timer(b => {
+                this.gain_hp(this.shots_heal, this);
+            }, 0.2));
+
+            if (this.plat_enabled) {
+                this.board.set_timer(new Timer(b => {
+                    if (true) {
+                        let pos = new Vector2(-1, -1);
+                        while (!this.board.in_bounds(pos)) {
+                            pos = this.position.add(random_on_circle(this.radius * 2, this.board.random));
+                        }
+
+                        let angle = other.position.sub(pos).angle() + deg2rad(35 * random_float(-1, 1, this.board.random));
+                        let proj = new this.proj_proto(
+                            this.board, this, 0, pos, this.projectile_damage,
+                            pos.add(Vector2.forward.mul(10000).rotate(angle)),
+                            this.base_bounces + this.bonus_bounces
+                        );
+
+                        this.board.spawn_particle(new Particle(
+                            pos, 0, 0.5, entity_sprites.get("explosion_small"),
+                            12, 5
+                        ), pos);
+                        this.board.spawn_projectile(proj, pos);
+
+                        play_audio(`shotgun${random_int(1, 4, this.independent_random)}`);
+                        play_audio(`gun1`);
+
+                        this.bonus_bounces++;
+                    }
+                }, 0.25));
+            }
+        }
+
+        return result;
+    }
+}
+
+class TorchBall extends WeaponBall {
+    static ball_name = "Torch";
+
+    constructor(board, mass, radius, colour, bounce_factor, friction_factor, player, level, reversed) {
+        super(board, mass, radius, colour, bounce_factor, friction_factor, player, level, reversed);
+    
+        this.name = "Torch";
+        this.description_brief = "Has a torch which applies burn on melee hit. Burn is a powerful debuff that permanently inflicts damage over time and increases damage taken.";
+        this.level_description = "Applies more burn on hit and slightly increases torch size.";
+        this.max_level_description = "Hits and parries produce a small number of sparks which also apply burn.";
+        this.quote = "Good. Let's have the next one.";
+
+        this.pronoun = PRONOUN.HE;
+        this.tagline = "Storied explorer turned training fighter, Torch tries to take advantage of the burn he commands without giving ground to his weapon's very obvious weaknesses.";
+        this.description = ""
+        this.lore_description = "Torch had everything. His name was in every magazine, his fortune was endless and uncountable modern discoveries were mostly (or wholly!) attributed to him. But success could only keep him going for so long. Desparate for some kind of change, he gave up everything to become a roaming fighter, finding himself at the Grand Arena. He'd been there as a (VIP, of course) guest, but being the one in the pit felt very, very different. He came out of his first bout thoroughly humbled but even moreso determined. It felt good to struggle again."
+        this.weapon_relationship = "You probably know this by now but my weapon really isn't that good for fighting. Sure, fire's got that reputation, but have you SEEN Flamethrower? Still! It's good to be the underdog."
+        this.lore_origin = "Remnath"
+        this.lore_temperament = "Ambitious"
+        this.lore_affiliation = "Independent"
+        this.lore_alignment = "green"
+        this.lore_birthday = "11th Mar"
+
+        this.default_colour = Colour.from_hex("#da7832");
+
+        this.tier = TIERS.C;
+        this.category = CATEGORIES.LOWTIER;
+        this.tags = [
+            TAGS.MELEE,
+            TAGS.OFFENSIVE,
+            TAGS.AILMENTS,
+            TAGS.LEVELS_UP,
+            TAGS.CAN_AWAKEN,
+        ];
+
+        this.weapon_data = [
+            new BallWeapon(1 + (0.002 * this.level), "torch", [
+                {pos: new Vector2(56, 72), radius: 8},
+                {pos: new Vector2(72, 72), radius: 8},
+                {pos: new Vector2(90, 68), radius: 12},
+            ])
+        ];
+
+        this.weapon_data[0].offset = new Vector2(-30, 0);
+
+        // scales based on STARTING_HP
+        this.max_hp = this.max_hp * (40 / 100);
+        this.hp = this.max_hp;
+
+        this.damage_base = 1;
+        this.burn_base = 0.1 + (this.level * 0.0025);
+
+        this.awaken_spark_proj_cnt = 4;
+        this.awaken_spark_proj_dmg = 0.02;
+        this.awaken_spark_proj_speeds = [2000, 8000];
+        this.awaken_spark_proj_spread = deg2rad(360);
+        this.awaken_spark_proj_durations = [0.4, 0.8];
+
+        // flamethrowerprojectile looks itself instead of inheriting... maybe i should
+        // change that
+        this.proj_burn_base = this.awaken_spark_proj_dmg;
+
+        this.speed = 180;
+
+        this.spark_cooldown_max = [0.2, 0.5];
+        this.spark_cooldown = 0;
+    }
+
+    weapon_step(board, time_delta) {
+        // rotate the weapon
+        this.rotate_weapon(0, this.speed * time_delta);
+    
+        this.spark_cooldown -= time_delta;
+        while (this.spark_cooldown <= 0) {
+            this.spark_cooldown += random_float(...this.spark_cooldown_max, this.board.random);
+
+            this.make_sparks(
+                random_int(1, 3, this.board.random),
+                0.01, 0.1
+            );
+        }
+    }
+
+    make_sparks(cnt_override=null, speed_mul=1, inertia_mul=1) {
+        let fire_pos = this.position.add(this.get_weapon_offset(0).mul(1.5));
+
+        for (let i=0; i<(cnt_override ?? this.awaken_spark_proj_cnt); i++) {
+            let fire_dir = new Vector2(
+                random_float(...this.awaken_spark_proj_speeds, this.board.random) * speed_mul, 0
+            ).rotate(
+                this.weapon_data[0].angle + (
+                    random_float(-1, 1, this.board.random) * this.awaken_spark_proj_spread
+                )
+            )
+
+            board.spawn_projectile(
+                new FlamethrowerProjectile(
+                    this.board,
+                    this, 0, fire_pos, 1,
+                    fire_dir,
+                    this.velocity.mul(0.8 * inertia_mul),
+                    0.2,
+                    random_float(...this.awaken_spark_proj_durations, this.board.random)
+                ), fire_pos
+            )
+        }
+    }
+
+    hit_other(other, with_weapon_index) {
+        let dmg = this.damage_base;
+        let result = super.hit_other(other, with_weapon_index, dmg);
+
+        this.apply_burn(other, this.burn_base);
+        
+        if (this.level >= AWAKEN_LEVEL) {
+            this.make_sparks();
+        }
+
+        return result;
+    }
+
+    hit_other_with_projectile(other, with_projectile) {
+        let result = super.hit_other_with_projectile(other, with_projectile);
+
+        if (with_projectile.source_weapon_index != 999) {
+            if (with_projectile instanceof FlamethrowerProjectile) {
+                other.apply_invuln(0, true);
+                
+                other.hitstop = 0;
+                this.hitstop = 0;
+
+                result.mute = true;
+            }
+        }
+
+        return result;
+    }
+
+    parry_weapon(with_weapon_index, other_ball, other_weapon_id) {
+        super.parry_weapon(with_weapon_index, other_ball, other_weapon_id);
+
+        if (this.level >= AWAKEN_LEVEL) {
+            this.make_sparks();
+        }
+    }
+
+    parry_projectile(with_weapon_index, projectile) {
+        super.parry_projectile(with_weapon_index, projectile);
+
+        if (this.level >= AWAKEN_LEVEL) {
+            this.make_sparks();
+        }
+    }
+
+    render_stats(canvas, ctx, x_anchor, y_anchor, sizedown) {
+        this.start_writing_desc(ctx, x_anchor, y_anchor, sizedown);
+
+        this.write_desc_line(
+            `Burns on hit.`
+        )
+
+        this.write_desc_line(
+            `Melee damage: ${this.damage_base.toFixed(2)}`
+        );
+
+        this.write_desc_line(
+            `Burn on hit: ${this.burn_base.toFixed(2)}`
+        );
+
+        if (this.level >= AWAKEN_LEVEL) {
+            this.write_desc_line(
+                `On hit/parry, makes ${this.awaken_spark_proj_cnt} sparks.`,
+                true
+            );
+            this.write_desc_line(
+                `Spark burn amount: ${this.awaken_spark_proj_dmg}`,
+                true
+            );
+        }
+    }
+}
+
 class ShivProjectile extends InertiaRespectingStraightLineProjectile {
     constructor(board, source, source_weapon_index, position, damage, size, direction, speed, inertia_vel, bounces, sprite_suffix="") {
         super(board, source, source_weapon_index, position, damage, size, direction, speed, inertia_vel);
@@ -1140,6 +1824,169 @@ class LaserPointerBlastProjectile extends HitscanProjectile {
     }
 }
 
+class FlintlockProjectile extends HitscanProjectile {
+    constructor(board, source, source_weapon_index, position, damage, target_position) {
+        super(board, source, source_weapon_index, position, damage, target_position);
+
+        this.max_width = 8;
+        this.sprite_colour = "orange";
+    }
+}
+
+class FlintlockReflectingProjectile extends HitscanProjectile {
+    constructor(board, source, source_weapon_index, position, damage, target_position, hits_left=2) {
+        super(board, source, source_weapon_index, position, damage, target_position);
+
+        this.max_width = 8;
+
+        this.sprite_colour1 = "orange";
+        this.sprite_colour2 = "orange";
+
+        this.sprite_colour = this.sprite_colour1;
+
+        this.hits_left = hits_left;
+        this.hit_delay = 0.075;
+        this.spawned_child = false;
+
+        this.stop_at_border = true;
+
+        this.initial_offsets = null;
+        this.initial_radius = 0;
+    }
+
+    physics_step(time_delta) {
+        this.sprite_colour = this.hits_left > 0 && !this.spawned_child ? this.sprite_colour1 : this.sprite_colour2;
+
+        if (this.hits_left > 0) {
+            this.hit_delay -= time_delta;
+            if (this.hit_delay <= 0) {
+                this.spawned_child = true;
+                this.hit_delay = Number.POSITIVE_INFINITY;
+
+                let offsets = this.initial_offsets;
+                let spos = offsets[offsets.length-1].add(this.position);
+
+                let newvec = this.target_position.sub(this.position);
+                
+                // Reverse the position closer to the bounds
+                let x_bound_dist = Math.min(spos.x, this.board.size.x - spos.x);
+                let y_bound_dist = Math.min(spos.y, this.board.size.y - spos.y);
+
+                if (x_bound_dist <= y_bound_dist) {
+                    newvec.x *= -1;
+                } else {
+                    newvec.y *= -1;
+                }
+
+                let tpos = spos.add(newvec.mul(2));
+                this.board.spawn_projectile(new this.constructor(
+                    this.board, this.source, 1, spos,
+                    this.damage, tpos, this.hits_left - 1
+                ), spos);
+
+                play_audio(`shotgun${random_int(1, 4, this.source.independent_random)}`);
+                play_audio(`gun1`);
+            }
+        }
+
+        super.physics_step(time_delta);
+
+        if (!this.initial_offsets && this.get_hitboxes_offsets().length > 0) {
+            this.initial_offsets = this.get_hitboxes_offsets();
+            this.initial_radius = this.hitboxes[0].radius;
+        }
+    }
+}
+
+class FlintlockHEReflectingProjectile extends FlintlockReflectingProjectile {
+    constructor(board, source, source_weapon_index, position, damage, target_position, hits_left=2) {
+        super(board, source, source_weapon_index, position, damage, target_position, hits_left);
+
+        // if primed, limit its range and do explosion - else be a normal reflecting projectile
+        let bounds_vec = target_position.sub(position);
+        let ppos = position.add(bounds_vec.normalize().mul(
+            random_float(2000, 6000, this.board.random)
+        ));
+        if (board.in_bounds(ppos) || true) {
+            this.hits_left = 0;
+            this.primed = true;
+            this.primed_delay = 0.0;
+            this.target_position = ppos;
+        }
+    }
+
+    physics_step(time_delta) {
+        super.physics_step(time_delta);
+
+        if (this.primed) {
+            this.primed_delay -= time_delta;
+            if (this.primed_delay <= 0) {
+                this.primed = false;
+
+                this.board.spawn_projectile(new FlintlockHEExplosion(
+                    this.board, this.source, this.source_weapon_index,
+                    this.target_position, this.source.he_explosion_damage, 3, 0.8,
+                ), this.target_position);
+            }
+        }
+    }
+}
+
+class FlintlockUltProjectile extends HitscanProjectile {
+    constructor(board, source, source_weapon_index, position, damage, target_position) {
+        super(board, source, source_weapon_index, position, damage, target_position);
+
+        this.max_width = 32;
+        this.sprite_colour = "yellow";
+
+        this.parriable = false;
+        this.duration = 2;
+        this.active_duration = 1;
+
+        this.hitcounts = new Map();
+        this.maxhits = 8;
+    }
+
+    hit_ball(ball, delta_time) {
+        ball.invuln_duration = 0.00005;
+
+        this.hitcounts.set(ball.id, 
+            (this.hitcounts.get(ball.id) ?? 0) + 1
+        );
+
+        if (this.hitcounts.get(ball.id) >= this.maxhits) {
+            this.ignore_balls.add(ball.id);
+        }
+    }
+}
+
+class FlintlockHEExplosion extends PersistentAoEProjectile {
+    constructor(board, source, source_weapon_index, position, damage, size, duration) {
+        super(board, source, source_weapon_index, position, damage, size, duration, "shotgun_ult_explosion");
+
+        this.hitboxes_by_frame = [
+            [],
+            [{pos: new Vector2(0, 0), radius: 1.25 * 6}],
+            [{pos: new Vector2(0, 0), radius: 1.25 * 12}],
+            [{pos: new Vector2(0, 0), radius: 1.25 * 18}],
+            [{pos: new Vector2(0, 0), radius: 1.25 * 24}],
+            [{pos: new Vector2(0, 0), radius: 1.25 * 24}],
+            [],
+            [],
+            [],
+            [],
+            [],
+            [],
+            [],
+            [],
+            [],
+            []
+        ];
+
+        this.alternative_layer = "fg1";
+    }
+}
+
 let campaign_low_tier_selectable_balls = [
-    ShivBall, BallBall, CutlassBall, LaserPointerBall
+    ShivBall, BallBall, CutlassBall, LaserPointerBall, FlintlockBall, TorchBall
 ]

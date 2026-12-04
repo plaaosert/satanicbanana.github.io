@@ -2,7 +2,7 @@ game_id = "balls";
 
 const FILES_PREFIX = "";
 
-const GAME_VERSION = "24/06/2026";
+const GAME_VERSION = "27/11/2026";
 
 const AILMENT_CHARS = "➴☣♨";
 
@@ -63,6 +63,9 @@ const sizedown_lookup = {
 let num_textures_loaded = 0;
 let num_textures_needed = 0;
 
+let superlazy_audios_awaited = 0;
+let user_skipped_superlazy_pause = false;
+
 const make_damage_numbers = true;
 
 let camera_position_target = null;
@@ -75,6 +78,9 @@ let camera_operation_timeout_max = 0.001;
 let camera_operation_timeout = 0;
 
 let last_death_sound_cooldown = 0;
+
+let rotdeg = 45;
+let scaleamt = 1;
 
 let materials2sprites = {
     "neutral": ["Neutral", "wht", "#ccc"],
@@ -146,6 +152,7 @@ const AERO_LIGHTING_CONFIGS = {
     VISTA: "VISTA",
     NEON: "NEON",
     SPOTLIGHT: "SPOTLIGHT",
+    JELLY: "JELLY",
 }
 
 const AERO_LIGHTING_CONFIGS_INFO = {
@@ -165,6 +172,10 @@ const AERO_LIGHTING_CONFIGS_INFO = {
     [AERO_LIGHTING_CONFIGS.SPOTLIGHT]: {
         desc: "Two opposite auroras on the corners with slightly offset global lighting.",
     },
+
+    [AERO_LIGHTING_CONFIGS.JELLY]: {
+        desc: "Semitransparent bouncy jelly.",
+    },
 }
 
 const AERO_BACKGROUNDS = {
@@ -173,6 +184,7 @@ const AERO_BACKGROUNDS = {
     VISTA: "VISTA",
     PARALLAX_GRID: "PARALLAX_GRID",
     MACINTOSH: "MACINTOSH",
+    ALIEN_PLANET: "ALIEN_PLANET",
 }
 
 const AERO_BACKGROUNDS_INFO = {
@@ -194,6 +206,10 @@ const AERO_BACKGROUNDS_INFO = {
 
     [AERO_BACKGROUNDS.MACINTOSH]: {
         desc: "Adapted from the classic album art of Macintosh Plus - Floral Shoppe.",
+    },
+
+    [AERO_BACKGROUNDS.ALIEN_PLANET]: {
+        desc: "An alien landscape. Well, more like a colour shifted Earth landscape from https://commons.wikimedia.org/wiki/File:Parque_nacional_serra_da_capivara-THIAGO_CAMPI-03.jpg, but close enough.",
     },
 }
 
@@ -437,6 +453,16 @@ const DEFAULT_POWERUPS_FREQUENCY = [10, 20];
 const entity_sprites = new Map([
     // Vista - https://www.reddit.com/r/FrutigerAero/comments/1eqwt3s/windows_vistainspired_wallpapers_i_made_in_about/
     ["vista", 1, "etc/"],
+    ["jellybg", 1, "etc/"],
+    ["jelly_projectile", 9, "etc/jelly/"],
+    ["jellysplatter1", 5, "etc/jelly/"],
+    ["jellysplatter2", 5, "etc/jelly/"],
+    ["jellysplatter3", 5, "etc/jelly/"],
+    ["jellysplatter4", 5, "etc/jelly/"],
+    ["jelly_explosion_1", 7, "etc/jelly/"],
+    ["jelly_explosion_2", 7, "etc/jelly/"],
+    ["jelly_explosion_3", 7, "etc/jelly/"],
+    ["jelly_explosion_4", 7, "etc/jelly/"],
 
     ["macintosh2", 1, "etc/"],
     ["comet1", 12, "etc/macintosh/"],
@@ -656,6 +682,7 @@ const entity_sprites = new Map([
     ["shotgun_ult_subbullet", 1, "weapon/"],
     ["shotgun_ult_bullet", 1, "weapon/"],
     ["shotgun_ult_explosion", 14, "etc/shotgun_ult_explosion/"],
+    ["shotgun_projectile", 1, "weapon/"],
 
     ["spear", 1, "weapon/"],
     ["spear_projectile", 1, "weapon/"],
@@ -800,6 +827,10 @@ const entity_sprites = new Map([
 
     ["laserpointer", 1, "weapon/"],
 
+    ["flintlock", 1, "weapon/"],
+
+    ["torch", 1, "weapon/"],
+
     ["flamethrower", 1, "weapon/"],
     ["flamethrower_charge", 5, "weapon/flamethrower/"],
     ["flamethrower_fireball", 6, "weapon/flamethrower/"],
@@ -854,6 +885,14 @@ const entity_sprites = new Map([
     ["shotgun-magnum", 1, "weapon/"],
 
     ["lemon", 1, "weapon/additional/"],
+
+    // Irregular
+    ["lead_uue", 1, "weapon/"],
+    ["lead_uue_open", 1, "weapon/"],
+    ["uue", 1, "weapon/"],
+    ["uue_glow", 1, "weapon/"],
+    ["uue_glow2", 1, "weapon/"],
+    ["rain", 1, "etc/"],
 
     // Etc
     ["festive red hat", 1, "etc/"],
@@ -979,19 +1018,23 @@ async function load_audio_item(path, lazy=false) {
 }
 
 async function decode_audio(array_buffer) {
-    return await audio_context.decodeAudioData(array_buffer);
+    let res = await audio_context.decodeAudioData(array_buffer);
+    return res;
 }
 
-async function load_audio_from_url(path, lazy=false) {
-    let resp = await fetch(`${path}`);
-    let array_buffer = await resp.arrayBuffer();
-
-    if (lazy) {
-        return array_buffer;
+async function load_audio_from_url(path, lazy=false, super_lazy=false) {
+    if (super_lazy) {
+        return path;
     } else {
-        let audio_buffer = await decode_audio(array_buffer);
+        let resp = await fetch(`${path}`);
+        let array_buffer = await resp.arrayBuffer();
+        if (lazy) {
+            return array_buffer;
+        } else {
+            let audio_buffer = await decode_audio(array_buffer);
 
-        return audio_buffer;
+            return audio_buffer;
+        }
     }
 }
 
@@ -1011,9 +1054,20 @@ let audios_list = [
     ["impact", 'snd/impact.mp3'],
     ["impact_heavy", 'snd/impact_heavy.mp3'],
     // https://pixabay.com/sound-effects/stick-hitting-a-dreadlock-small-thud-83297/
-    ["thud", "snd/thud.mp3"],
+    ["thud", "snd/thudFIXED.mp3"],
+    // highly edited https://pixabay.com/sound-effects/household-lid-03-83411/
+    ["thud_jelly", "snd/thud_jelly.mp3"],
+    // https://pixabay.com/sound-effects/film-special-effects-jelly-mangling-on-plate-76035/
+    ["jelly_mangle_1", "snd/jelly_mangle_1.mp3"],
+    ["jelly_mangle_2", "snd/jelly_mangle_2.mp3"],
+    ["jelly_mangle_3", "snd/jelly_mangle_3.mp3"],
+    // https://youtu.be/KUOfNtoJyLw
+    ["jelly_splat_1", "snd/jelly_splat_1.mp3"],
+    ["jelly_splat_2", "snd/jelly_splat_2.mp3"],
+    ["jelly_splat_3", "snd/jelly_splat_3.mp3"],
     // game maker classic
     ["explosion", "snd/explosion.mp3"],
+    ["explosion_reversed", "snd/explosion_reversed.mp3"],
     // https://pixabay.com/sound-effects/explosion-312361/
     ["explosion2", "snd/explosion2.mp3"],
     // dragon ball z
@@ -1040,9 +1094,9 @@ let audios_list = [
     // guilty gear: strive (ADV_057.ogg)
     ["grab", "snd/grab.mp3"],
     // heat haze shadow 2nd from tekken 7
-    ["unarmed_theme", "https://scrimblo.foundation/uploads/heat_haze_shadow.mp3", "Heat Haze Shadow 2nd", "Tekken 7", true],
+    ["unarmed_theme", "https://scrimblo.foundation/uploads/heat_haze_shadow.mp3", "Heat Haze Shadow 2nd", "Tekken 7", true, true],
     // UNIVERSAL COLAPSE by DM DOKURO
-    ["dog_theme", "https://scrimblo.foundation/uploads/dog_theme.mp3", "UNIVERSAL COLLAPSE", "DM DOKURO", true],
+    ["dog_theme", "https://scrimblo.foundation/uploads/dog_theme.mp3", "UNIVERSAL COLLAPSE", "DM DOKURO", true, true],
     // berserk (2016)
     ["CLANG", "snd/CLANG.mp3"],
     // edited versions of the originals
@@ -1069,6 +1123,9 @@ let audios_list = [
     ["gun2", 'snd/gun2.mp3'],
     ["gun3", 'snd/gun3.mp3'],
 
+    // Unknown
+    ["reload_gun", "snd/reload_gun.mp3"],
+
     // https://www.youtube.com/watch?v=fzKjWrFEVBs
     ["gun_super", 'snd/gun_super.mp3'],
 
@@ -1087,6 +1144,7 @@ let audios_list = [
 
     // https://pixabay.com/sound-effects/shotgun-146188/
     ["shotgun", "snd/shotgun.mp3"],
+    ["shotgun1", "snd/shotgun.mp3"],
     ["shotgun2", "snd/shotgun2.mp3"],
     ["shotgun3", "snd/shotgun3.mp3"],
 
@@ -1248,11 +1306,22 @@ let audios_list = [
 
     // Tada (logoff sound) - Microsoft Windows
     ["tada", "snd/tada.mp3"],
+
+    // Cirqus Voltaire (Bally / Williams)
+    ["cirqus_01", "snd/cirqus_01.wav"],
+    ["cirqus_02", "snd/cirqus_02.wav"],
+    ["cirqus_03", "snd/cirqus_03.wav"],
+
+    // CS:GO (CS2)
+    ["bomb_beep", "snd/bomb_beep.mp3"],
+
+    // https://pixabay.com/sound-effects/nature-rain-sound-188158/
+    ["rain", "snd/rain.mp3"],
 ]
 
 // buh
 for (let i=1; i<=11; i++) {
-    console.log(`snd/buh/buh${i}.mp3`);
+    // console.log(`snd/buh/buh${i}.mp3`);
     audios_list.push([`buh${i}`, `snd/buh/buh${i}.mp3`]);
 }
 
@@ -1287,13 +1356,13 @@ let dnb_info = [
 if (new URLSearchParams(window.location.search).get("nomusic") !== "true") {
     // upusen https://upusen.bandcamp.com/
     audios_list.push(   
-        ["upusen_1", "https://scrimblo.foundation/uploads/bad_customer.mp3", "Bad customers", "upusen"],
-        ["upusen_2", "https://scrimblo.foundation/uploads/upusen_2.mp3", "Wednesday Is Almost Friday", "upusen"],
-        ["upusen_3", "https://scrimblo.foundation/uploads/upusen_mountainCUT.mp3", "mountain", "upusen"],
+        ["upusen_1", "https://scrimblo.foundation/uploads/upusen_icy.mp3", "Icy", "upusen", true, true],
+        ["upusen_2", "https://scrimblo.foundation/uploads/upusen_2.mp3", "Wednesday Is Almost Friday", "upusen", true, true],
+        ["upusen_3", "https://scrimblo.foundation/uploads/upusen_mountainCUT.mp3", "mountain", "upusen", true, true],
     );
     
     allowed_2048_songs.forEach(i => {
-        audios_list.push([`2048_${i}`, `https://scrimblo.foundation/uploads/2048_${i}.mp3`, titles[i], "2048 (3DS) -- Zbigniew Siatecki", true]);
+        audios_list.push([`2048_${i}`, `https://scrimblo.foundation/uploads/2048_${i}.mp3`, titles[i], "2048 (3DS) -- Zbigniew Siatecki", true, true]);
     })
 
     // for (let i=1; i<=13; i++) {
@@ -1301,8 +1370,9 @@ if (new URLSearchParams(window.location.search).get("nomusic") !== "true") {
     // }
 
     for (let i=1; i<=4; i++) {
-        audios_list.push([`mm_${i}`, `https://scrimblo.foundation/uploads/mm_${i}.mp3`, titles2[i-1], "Mechanic Master (DS)", true]);
-        audios_list.push([`mm_${i}e`, `https://scrimblo.foundation/uploads/mm_${i}e.mp3`, titles2[i-1] + " (Win)", "Mechanic Master (DS)", false]);
+        audios_list.push([`mm_${i}`, `https://scrimblo.foundation/uploads/mm_${i}.mp3`, titles2[i-1], "Mechanic Master (DS)", true, true]);
+        // Deliberately not lazy
+        audios_list.push([`mm_${i}e`, `https://scrimblo.foundation/uploads/mm_${i}e.mp3`, titles2[i-1] + " (Win)", "Mechanic Master (DS)"]);
     }
 
     for (let i=0; i<5; i++) {
@@ -1312,8 +1382,18 @@ if (new URLSearchParams(window.location.search).get("nomusic") !== "true") {
                 `https://scrimblo.foundation/uploads/${dnb_info[i][0]}`,
                 dnb_info[i][1],
                 dnb_info[i][2],
-                true
+                true, true
             ]
+        );
+    }
+
+    for (let i=0; i<4; i++) {
+        audios_list.push(   
+            [
+                `bust_a_move_${1 + i}`,
+                `https://scrimblo.foundation/uploads/bust_a_move_${1 + i}.mp3?v=03`,
+                `Round ${2 + i}`, "Bust-a-Move DS (DS)", true, true
+            ],
         );
     }
 }
@@ -1337,12 +1417,16 @@ let audios_loaded = 0;
 
 async function load_audio() {
     audios_list.forEach(async snd => {
-        if (snd[1].startsWith("https://")) {
-            audio.set(snd[0], [await load_audio_from_url(snd[1], snd[4]), snd[2], snd[3], snd[4]])
-        } else {
-            audio.set(snd[0], [await load_audio_item(snd[1], snd[4]), snd[2], snd[3], snd[4]])
-        }
+        await load_single_audio(snd);
     })
+}
+
+async function load_single_audio(snd, bypass_lazy=false, bypass_superlazy=false) {
+    if (snd[1].startsWith("https://")) {
+        audio.set(snd[0], [await load_audio_from_url(snd[1], snd[4] && !bypass_lazy, snd[5] && !bypass_superlazy), snd[2], snd[3], snd[4], snd[5]])
+    } else {
+        audio.set(snd[0], [await load_audio_item(snd[1], snd[4] && !bypass_lazy, snd[5] && !bypass_superlazy), snd[2], snd[3], snd[4], snd[5]])
+    }
 }
 
 async function prepare_lazy_audio(name) {
@@ -1352,11 +1436,37 @@ async function prepare_lazy_audio(name) {
         return;
     }
 
+    let jobs_created = 0;
+    if (audio_content[4]) {
+        // SUPERLAZY. This means that the audio hasn't even been downloaded yet.
+        // Therefore, we need to await it and tick up the superlazy meter.
+        jobs_created++;
+        superlazy_audios_awaited++;
+        user_skipped_superlazy_pause = false;
+        document.querySelector("#game_superlazyload_popup .num-left").textContent = `(${superlazy_audios_awaited} left)`;
+
+        audio_content[4] = false;
+        await load_single_audio([name, ...audio_content]);
+
+        // Re-get audio now it's been lazily loaded, ready to be un-lazily inflated.
+        audio_content = audio.get(name);
+    }
+
     let buffer = await decode_audio(audio_content[0])
 
     // update to buffer and set to non-lazy
     audio_content[0] = buffer;
     audio_content[3] = false;
+
+    superlazy_audios_awaited -= jobs_created;
+    if (jobs_created > 0) {
+        if (superlazy_audios_awaited <= 0)
+            document.querySelector("#game_superlazyload_popup").classList.add("nodisplay");
+
+        document.querySelector("#game_superlazyload_popup .num-left").textContent = `(${superlazy_audios_awaited} left)`;
+    }
+
+    return audio_content;
 }
 
 function stop_music() {
@@ -1367,13 +1477,23 @@ function stop_music() {
     document.querySelector("#loading_prompt").classList.add("hidden")
 }
 
-async function play_music(name, gain=null) {
+async function play_music(name, gain=null, restart_audio_tracking=true) {
     stop_music();
 
     if (muted)
         return;
 
-    let played_music = await play_audio(name, gain);
+    if (restart_audio_tracking) {
+        music_start_time = audio_context.currentTime;
+    } else {
+        // Check if it's the same song. If it is, just ignore this call.
+        if (music_audio[0] == name)
+            return;
+    }
+
+    // When switching music, start at the music_start_time minus current audiocontext time.
+    // This allows for hotswapping audio tracks.
+    let played_music = await play_audio(name, gain, null, audio_context.currentTime - music_start_time);
     if (played_music !== null) {
         played_music.obj.source.loop = true;
 
@@ -1384,7 +1504,7 @@ async function play_music(name, gain=null) {
     }
 }
 
-function play_audio_data(buffer_content, gain=null, time_limit_inconsistent_use_sparingly=null) {
+function play_audio_data(buffer_content, gain=null, time_limit_inconsistent_use_sparingly=null, start_offset=0) {
     let source = audio_context.createBufferSource();
 
     source.buffer = buffer_content;
@@ -1411,28 +1531,31 @@ function play_audio_data(buffer_content, gain=null, time_limit_inconsistent_use_
         }, time_limit_inconsistent_use_sparingly * 1000);
     }
 
-    source.start();
+    source.start(0, start_offset % source.buffer.duration);
 
     return {idx: audio_playing.length - 1, obj: obj};
 }
 
-async function play_audio(name, gain=null, time_limit_inconsistent_use_sparingly=null) {
+async function play_audio(name, gain=null, time_limit_inconsistent_use_sparingly=null, start_offset=0) {
     // this may end up needing to fetch the audio data if it isn't preloaded
     // in that case, finish loading and set up the promise to play once decoded
     if (muted)
         return;
     
+    if (gain !== null && gain <= 0)
+        return
+
     let audio_content = audio.get(name);
     if (audio_content) {
         // this could either be a full source or base response
         let data = null;
         if (audio_content[3]) {
             // lazy and not loaded; load it now
-            await prepare_lazy_audio(name);
+            audio_content = await prepare_lazy_audio(name);
         }
 
         if (!audio_content[3]) {
-            data = play_audio_data(audio_content[0], gain, time_limit_inconsistent_use_sparingly);
+            data = play_audio_data(audio_content[0], gain, time_limit_inconsistent_use_sparingly, start_offset);
         } else {
             // for some reason it didn't load. log and don't play
             console.log(`Audio ${name} didn't load on demand for some reason`);
@@ -1718,6 +1841,16 @@ class FrameControlParticleComponent extends ParticleComponent {
 
     pass_time(particle, time_delta) {
         particle.cur_frame = this.frame;
+    }
+}
+
+class EndCapParticleComponent extends ParticleComponent {
+    constructor(board) {
+        super(board);
+    }
+
+    pass_time(particle, time_delta) {
+        particle.cur_frame = Math.min(particle.framecount-1, particle.cur_frame);
     }
 }
 
@@ -2592,6 +2725,265 @@ class OrbitingParticle extends Particle {
     }
 }
 
+class JellyExplosionParticle extends Particle {
+    constructor(board, position, size, col, main_explosion) {
+        let dur = main_explosion ? 4.5 : 2;
+
+        super(
+            position, 0, size,
+            entity_sprites.get("jelly_explosion_1"),
+            12, dur, false,
+        );
+
+        this.opacity = 0.8;
+
+        let hsv = rgbToHsv(...col.data);
+        let initial_hue = 0.292;
+        let initial_sat = 0.80;
+        let initial_val = 0.73;
+
+        let f_hue = (hsv[0] - initial_hue) * 360;
+        let f_sat = hsv[1] / initial_sat;
+        let f_val = hsv[2] / initial_val;
+        this.filter = `hue-rotate(${Math.round(f_hue)}deg) saturate(${f_sat.toFixed(3)}) brightness(${f_val.toFixed(3)})`;
+    
+        this.add_component(
+            new EndCapParticleComponent(board)
+        );
+
+        this.add_component(
+            new FadeOutParticleComponent(board, dur - 1.5, this.opacity)
+        )
+    }
+}
+
+class JellyBallParticle extends Particle {
+    constructor(
+        position, rotation_angle, size, col,
+        velocity, z_velocity
+    ) {
+        super(
+            position, rotation_angle, size,
+            entity_sprites.get("jelly_projectile"),
+            0, Number.POSITIVE_INFINITY, true,
+            0, true
+        );
+    
+        this.z_velocity = z_velocity;
+        this.z_pos = 10;
+        this.velocity = velocity;
+
+        this.z_gravity = 98.1 * 2;
+
+        this.friction_step_delay_max = 0.01;
+        this.friction_step_delay = 0;
+
+        this.original_size = this.size;
+        this.size = this.original_size * (Math.max(1, this.z_pos * 0.1));
+
+        this.opacity = 0.85;
+
+        let hsv = rgbToHsv(...col.data);
+        let initial_hue = 0.292;
+        let initial_sat = 0.80;
+        let initial_val = 0.73;
+
+        let f_hue = (hsv[0] - initial_hue) * 360;
+        let f_sat = hsv[1] / initial_sat;
+        let f_val = hsv[2] / initial_val;
+        this.filter = `hue-rotate(${Math.round(f_hue)}deg) saturate(${f_sat.toFixed(3)}) brightness(${f_val.toFixed(3)})`;
+    
+        this.random = null;
+    }
+
+    pass_time(time_delta) {
+        let result = super.pass_time(time_delta);
+        if (!result) {
+            return result;
+        }
+
+        this.position = this.position.add(this.velocity.mul(time_delta));
+
+        this.friction_step_delay -= time_delta;
+        while (this.friction_step_delay <= 0) {
+            this.friction_step_delay += this.friction_step_delay_max;
+            this.velocity = this.velocity.mul(0.98);
+        }
+
+        this.z_pos += this.z_velocity * time_delta;
+        this.z_velocity -= this.z_gravity * time_delta;
+        if (this.z_pos < 10) {
+            // spawn a splatter
+            this.expire();
+
+            let lt = random_float(1, 3, this.random);
+            let initial_opacity = random_float(0.4, 0.65, this.random);
+            let siz = (this.size / PARTICLE_SIZE_MULTIPLIER) * (4 + random_float(-1, 1, this.random));
+            let pos = this.position.add(Vector2.forward.rotate(this.rotation_angle).mul(siz * 48 * PARTICLE_SIZE_MULTIPLIER));
+
+            play_audio(`jelly_splat_${random_int(1, 4, this.random)}`, 0.06);
+            let part = this.board.spawn_particle(
+                new Particle(
+                    pos, this.rotation_angle,
+                    siz, entity_sprites.get(`jellysplatter${random_int(1, 5, this.random)}`),
+                    20, lt, false
+                ), pos
+            ).add_component(
+                new EndCapParticleComponent(this.board)
+            ).add_component(
+                new FadeOutParticleComponent(
+                    this.board, lt - 0.5, initial_opacity, 2
+                )
+            );
+
+            part.opacity = initial_opacity;
+            part.render_behind = true;
+            part.filter = this.filter;
+        }
+
+        this.size = this.original_size * (Math.max(1, this.z_pos * 0.1));
+
+        this.cur_frame = Math.min(this.framecount-1, Math.round(this.velocity.magnitude() * 0.001));
+        // console.log(this.cur_frame);
+        
+        return result;
+    }
+}
+
+function do_jelly_weapon_hit(board, victim, other, impact_position, weapon_index, result) {
+    if (!victim.display)
+        return;
+    
+    // Impact particles from spinning weapons mostly go to the direction
+    // that the weapon is spinning.
+    // Some might go straight backwards though (like unarmed).
+    let angle_modifier = other.get_jelly_particle_direction_angle(weapon_index);
+    let angle_old = ((other.weapon_rotation_history[weapon_index]?.last_angle ?? 0) % (Math.PI * 2)) + (Math.PI * 2);
+    let angle_new = ((other.weapon_data[weapon_index]?.angle ?? 0) % (Math.PI * 2)) + (Math.PI * 2);
+    let angle_diff = angle_new - angle_old;
+
+    if (Math.sign(angle_diff) < 0) {
+        angle_modifier *= -1;
+    }
+
+    angle_modifier += (other.weapon_data[weapon_index]?.angle) ?? 0;
+
+    spawn_jelly_hit_particles(
+        board,
+        victim, impact_position,
+        result.dmg, angle_modifier,
+        false
+    );
+}
+
+function do_jelly_projectile_hit(board, victim, projectile, impact_position, result) {
+    if (!victim.display)
+        return;
+    
+    let angle_modifier = 0;
+    if (projectile instanceof HitscanProjectile) {
+        angle_modifier = projectile.target_position.sub(projectile.position).angle();
+    } else {
+        let diff = projectile.position.sub(projectile.last_position);
+        if (diff.sqr_magnitude() <= 0.05) {
+            angle_modifier = impact_position.sub(projectile.position).angle();
+        } else {
+            angle_modifier = diff.angle();
+        }
+    }
+
+    spawn_jelly_hit_particles(
+        board,
+        victim, impact_position,
+        result.dmg, angle_modifier,
+        false
+    );
+}
+
+function do_jelly_explosion(board, victim) {
+    if (AERO_LIGHTING_CONFIG != AERO_LIGHTING_CONFIGS.JELLY || !victim.jiggling_enabled())
+        return;
+
+    let times = Math.ceil(victim.radius / 96);
+    for (let i=0; i<times; i++) {
+        spawn_jelly_hit_particles(
+            board,
+            victim, victim.position,
+            random_float(1, 2, victim.independent_random) * (victim.radius / 256),
+            random_float(0, Math.PI * 2, victim.independent_random),
+            false
+        );
+    }
+}
+
+function make_generic_splat(board, victim, dmg) {
+    if (AERO_LIGHTING_CONFIG != AERO_LIGHTING_CONFIGS.JELLY || !victim.jiggling_enabled())
+        return;
+
+    let times = 1 + Math.ceil(dmg / 5);
+    for (let i=0; i<times; i++) {
+        spawn_jelly_hit_particles(
+            board,
+            victim, victim.position,
+            random_float(1, 2, victim.independent_random) * Math.ceil(dmg / 10),
+            random_float(0, Math.PI * 2, victim.independent_random),
+            false
+        );
+    }
+}
+
+function spawn_jelly_hit_particles(board, ball, pos, dmg, impact_angle_modifier, is_from_projectile) {
+    // Spawn one for every 5 damage
+    let amt_per_particle = 5;
+    let partsmax = 25;
+    let base_particles = 1;
+
+    // If dmg is < 1, the chance of making a particle at all is dmg
+    if (dmg <= 1) {
+        base_particles = 0;
+        if (ball.independent_random() > dmg)
+            return;
+    } else {
+        if (ball.independent_random() < 0.25) {
+            base_particles += 1;
+        }
+
+        if (ball.independent_random() < 0.25) {
+            base_particles -= 1;
+        } 
+    }
+
+    let last_angle = 0;
+    for (let i=-(amt_per_particle * base_particles); i<dmg; i+=amt_per_particle) {
+        play_audio(`jelly_mangle_${random_int(1, 4, ball.independent_random)}`, 0.06);
+        
+        let speed = dmg * 5000 * random_float(0.25, 0.5, ball.independent_random);
+        speed += random_float(4000, 6000, ball.independent_random);
+
+        let angle = deg2rad(random_float(-25, 25, ball.independent_random)) + impact_angle_modifier;
+        let vel = new Vector2(speed, 0).rotate(angle);
+        last_angle = angle;
+
+        let part = board.spawn_particle(new JellyBallParticle(
+            pos, angle, random_float(0.2, 0.3, ball.independent_random),
+            ball.get_current_col(),
+            vel, random_float(0, 30, ball.independent_random)
+        ), pos);
+
+        part.board = board;
+        part.random = ball.independent_random;
+
+        partsmax--;
+        if (partsmax <= 0)
+            return;
+    }
+
+    ball.add_jiggle_force(
+        (25 + dmg) * ball.jiggle_dmg_force_mult,
+        last_angle + deg2rad(90 + random_float(-25, 25, ball.independent_random))
+    )
+}
+
 class Timer {
     static id_inc = 0;
 
@@ -3216,6 +3608,7 @@ class Board {
 
         // make the projectiles move
         this.projectiles.forEach(projectile => {
+            projectile.update_last_position();
             projectile.physics_step(time_delta);
 
             this.projectile_solid_lines.forEach(line => {
@@ -3295,7 +3688,7 @@ class Board {
             coll.second.collide_ball(coll.first);
 
             if (thud_cooldown < 0) {
-                play_audio("thud");
+                play_thud();
                 thud_cooldown += 0.3;
             }
         })
@@ -3320,7 +3713,7 @@ class Board {
                     ball.dispatch_event("collide_wall", [line]);
 
                     if (thud_cooldown < 0) {
-                        play_audio("thud");
+                        play_thud();
                         thud_cooldown += 0.3;
                     }
                 }
@@ -3556,6 +3949,20 @@ class Ball {
         // apply change to momentum
         this.add_impulse(impulse_this);
         other.add_impulse(impulse_other);
+
+        if (this.jiggling_enabled()) {
+            this.add_jiggle_force(
+                impulse_this.magnitude() * this.jiggle_ball_force_mult,
+                impulse_this.angle() - deg2rad(90)
+            );
+        }
+
+        if (other.jiggling_enabled()) {
+            other.add_jiggle_force(
+                impulse_other.magnitude() * other.jiggle_ball_force_mult,
+                impulse_other.angle() - deg2rad(90)
+            );
+        }
     }
 }
 
@@ -3656,6 +4063,15 @@ function handle_resize(event) {
     // layers.bg2.ctx.drawImage(
     //     document.getElementById("map-clean"), 0, 0, canvas_width, canvas_height
     // )
+}
+
+function play_thud() {
+    let audname = "thud";
+    if (AERO_LIGHTING_CONFIG == AERO_LIGHTING_CONFIGS.JELLY) {
+        audname = "thud_jelly";
+    }
+
+    play_audio(audname);
 }
 
 function render_powerup_info(board) {
@@ -4235,6 +4651,15 @@ function render_game(board, time_delta, collision_boxes=false, velocity_lines=fa
                     entity_sprites.get("macintosh2")[0],
                     canvas_width * zoom_level, canvas_height * zoom_level, 0
                 )
+            } else if (AERO_BACKGROUND == AERO_BACKGROUNDS.ALIEN_PLANET) {
+                let spos = scaling.wtsp(new Vector2(4096, 4096));
+
+                write_rotated_image(
+                    layers.bg3.canvas, layers.bg3.ctx,
+                    spos.x, spos.y,
+                    entity_sprites.get("jellybg")[0],
+                    canvas_width * zoom_level, canvas_height * zoom_level, 0
+                )
             } else if (AERO_BACKGROUND == AERO_BACKGROUNDS.PARALLAX_GRID) {
                 if (background_tint) {
                     layers.bg3.ctx.fillStyle = background_tint.lerp(Colour.cyan, 0.01).css();
@@ -4656,13 +5081,59 @@ function render_canvas_ball(canvas, ctx, weapon_layer_ctx, debug_layer_ctx, ball
 
         case BALL_RENDERING_METHODS.AERO: {
             if (ball.aero_canvases) {
-                let draw_pos = scaling.wtsp(ball_pos.sub(new Vector2(ball.radius, ball.radius)));
+                if (true) {
+                    // This is the jiggly rendering method
+                    let draw_pos = scaling.wtsp(ball_pos);
 
-                ctx.drawImage(
-                    ball.aero_canvases[ball_canvas_idx],
-                    draw_pos.x,
-                    draw_pos.y
-                )
+                    let ball_wh = new Vector2(
+                        Math.round(ball.aero_canvases[ball_canvas_idx].width / 2),
+                        Math.round(ball.aero_canvases[ball_canvas_idx].height / 2)
+                    );
+
+                    ctx.translate(draw_pos.x, draw_pos.y);
+
+                    let transformations = [];
+                    let total_angle = 0;
+                    let current_angle = 0;
+
+                    ball.jiggle_forces?.forEach(f => {
+                        let angle_to_rotate = f.angle - current_angle;
+                        current_angle = (current_angle + angle_to_rotate) % deg2rad(360);
+                        transformations.unshift({
+                            angle: angle_to_rotate,
+                            position: f.position,
+                        });
+
+                        total_angle += angle_to_rotate;
+
+                        ctx.rotate(angle_to_rotate);
+                        ctx.translate(0, (f.position-1) * ball_wh.y * 0.5);
+                        ctx.scale(f.position, 1);
+                    });
+
+                    write_rotated_image(
+                        null, ctx, 0, 0,
+                        ball.aero_canvases[ball_canvas_idx],
+                        ball.aero_canvases[ball_canvas_idx].width,
+                        ball.aero_canvases[ball_canvas_idx].height,
+                        -total_angle
+                    )
+
+                    transformations.forEach(t => {
+                        ctx.scale(1 / t.position, 1);
+                        ctx.translate(0, -(t.position-1) * ball_wh.y * 0.5);
+                        ctx.rotate(-t.angle);
+                    })
+
+                    ctx.translate(-draw_pos.x, -draw_pos.y);
+                } else {
+                    // This is the default
+                    let draw_pos = scaling.wtsp(ball_pos.sub(new Vector2(ball.radius, ball.radius)));
+                    ctx.drawImage(
+                        ball.aero_canvases[ball_canvas_idx],
+                        draw_pos.x, draw_pos.y
+                    )
+                }
 
                 if (render_hp) {
                     let hp = Math.max(0, ball.hp);
@@ -5311,6 +5782,71 @@ function render_opening(board, time_delta) {
     }
 }
 
+let switching_music = false;
+let fn_on_next_gametick = null;
+function play_appropriate_music(board, start=true, just_prepare=false) {
+    if (!board.balls.some(b => b.START_MUSIC) && !skip_starting_music) {
+        stop_music();
+        if (switching_music) {
+            let fn = () => {
+                if (switching_music) {
+                    setTimeout(fn)
+                    return;
+                }
+
+                play_appropriate_music(board, start);
+            };
+            setTimeout(fn, 50);
+            return;
+        }
+
+        switching_music = true;
+
+        let fn = just_prepare ? prepare_lazy_audio : play_music;
+        let gain = 0.1;
+        let name = "";
+
+        if (AERO_BACKGROUND == AERO_BACKGROUNDS.MACINTOSH) {
+            let gains = [0.2, 0.1, 0.16];
+            let index = random_int(0, gains.length, get_seeded_randomiser(board.random_seed+1));
+
+            name = `upusen_${index+1}`
+            gain = gains[index];
+        } else if (AERO_BACKGROUND == AERO_BACKGROUNDS.ALIEN_PLANET) {
+            let gains = [0.05, 0.05, 0.07, 0.07];
+            let index = random_int(0, gains.length, get_seeded_randomiser(board.random_seed));
+            
+            name = `bust_a_move_${index+1}`;
+            gain = gains[index];
+        } else if (AERO_BACKGROUND == AERO_BACKGROUNDS.VISTA) {
+            let gains = [0.2, 0.15, 0.11, 0.125];
+            let index = random_int(0, gains.length, get_seeded_randomiser(board.random_seed));
+
+            name = `mm_${index+1}`;
+            gain = gains[index];
+        } else if (AERO_BACKGROUND == AERO_BACKGROUNDS.PARALLAX_GRID) {
+            let idx = random_int(0, dnb_info.length, get_seeded_randomiser(board.random_seed));
+
+            name = `dnb_${idx}`;
+            gain = dnb_info[idx][3];
+        } else {
+            name = `2048_${seeded_random_from_array(
+                allowed_2048_songs,
+                get_seeded_randomiser(board.random_seed)
+            )}`;
+
+            gain = 0.2;
+        }
+
+        if (name) {
+            fn_on_next_gametick = () => {
+                fn(name, gain, start);
+                switching_music = false;
+            };
+        }
+    }
+}
+
 function render_postopening(board) {
     layers.ui3.ctx.clearRect(0, 0, canvas_width, canvas_height);
 
@@ -5323,30 +5859,7 @@ function render_postopening(board) {
             play_audio("battle_royale_gong");
         }
 
-        if (!board.balls.some(b => b.START_MUSIC)) {
-            if (AERO_BACKGROUND == AERO_BACKGROUNDS.MACINTOSH) {
-                let gains = [0.1, 0.1, 0.16];
-                let index = random_int(0, gains.length, get_seeded_randomiser(board.random_seed+1));
-                // index = 1;
-                play_music(`upusen_${index+1}`, gains[index]);
-            } else if (AERO_BACKGROUND == AERO_BACKGROUNDS.VISTA) {
-                let gains = [0.2, 0.15, 0.11, 0.125];
-                let index = random_int(0, gains.length, get_seeded_randomiser(board.random_seed));
-                // index = 1;
-                play_music(`mm_${index+1}`, gains[index]);
-            } else if (AERO_BACKGROUND == AERO_BACKGROUNDS.PARALLAX_GRID) {
-                let idx = random_int(0, dnb_info.length, get_seeded_randomiser(board.random_seed));
-                play_music(
-                    `dnb_${idx}`, dnb_info[idx][3]
-                );
-            } else {
-                play_music(`2048_${seeded_random_from_array(allowed_2048_songs, get_seeded_randomiser(board.random_seed))}`, 0.2);
-            }
-            
-        } else {
-            // consume it?
-            let _ = random_int(0, 13, get_seeded_randomiser(board.random_seed)) + 1;
-        }
+        play_appropriate_music(board);
 
         opening_state.cnt = null;
 
@@ -5470,8 +5983,26 @@ let fullpause_timeout = 0;
 let opening_state = {};
 
 let last_frame_start = 0;
+let music_start_time = 0;
 
 function game_loop() {
+    if (!user_skipped_superlazy_pause && superlazy_audios_awaited > 0) {
+        if (!user_skipped_superlazy_pause && board) {
+            document.getElementById("game_superlazyload_popup").classList.remove("nodisplay");
+        }
+
+        last_frame_start = Date.now();
+
+        // We're waiting for superlazy audio loading, so don't continue the game loop until they're done
+        window.requestAnimationFrame(game_loop);
+        return;
+    }
+
+    if (fn_on_next_gametick) {
+        fn_on_next_gametick();
+        fn_on_next_gametick = null;
+    }
+
     framecount++;
 
     // discard any frames 50ms or longer for fps calcs (likely anomalous)
@@ -5750,13 +6281,27 @@ function game_loop() {
                                         let other_mag = other.velocity.magnitude();
 
                                         if (ball_mag != 0) {
-                                            new_ball_velocity = ball.velocity.div(ball_mag).mul(1 - share).add(ball_diff_add).normalize().mul(ball_mag)
+                                            let new_ball_velocity = ball.velocity.div(ball_mag).mul(1 - share).add(ball_diff_add).normalize().mul(ball_mag)
                                             ball.set_velocity(new_ball_velocity);
+
+                                            if (ball.jiggling_enabled()) {
+                                                ball.add_jiggle_force(
+                                                    ball_mag * ball.jiggle_parry_force_mult,
+                                                    new_ball_velocity.angle() - deg2rad(90)
+                                                );
+                                            }
                                         }
 
                                         if (other_mag != 0) {
-                                            new_other_velocity = other.velocity.div(other_mag).mul(1 - share).add(other_diff_add).normalize().mul(other_mag)
+                                            let new_other_velocity = other.velocity.div(other_mag).mul(1 - share).add(other_diff_add).normalize().mul(other_mag)
                                             other.set_velocity(new_other_velocity);
+
+                                            if (other.jiggling_enabled()) {
+                                                other.add_jiggle_force(
+                                                    other_mag * other.jiggle_parry_force_mult,
+                                                    new_other_velocity.angle() - deg2rad(90)
+                                                );
+                                            }
                                         }
 
                                         ball.last_hit = 1;
@@ -5902,6 +6447,13 @@ function game_loop() {
                             if (ball_mag != 0) {
                                 new_ball_velocity = ball.velocity.div(ball_mag).mul(1 - share).add(ball_diff_add).normalize().mul(ball_mag);
                                 ball.set_velocity(new_ball_velocity);
+
+                                if (ball.jiggling_enabled()) {
+                                    ball.add_jiggle_force(
+                                        ball_mag * ball.jiggle_parry_force_mult,
+                                        new_ball_velocity.angle() - deg2rad(90)
+                                    );
+                                }
                             }
                             
                             ball.last_hit = 1;
@@ -5993,6 +6545,11 @@ function game_loop() {
                                             play_audio(result.snd, result.gain);
                                         }
 
+                                        // Jiggle
+                                        if (ball.jiggling_enabled()) {
+                                            do_jelly_weapon_hit(board, ball, other, impact_position, weapon_index, result);
+                                        }
+
                                         // TODO - need to at this point do accounting on damage taken/dealt,
                                         // and end the game / remove balls if they die
 
@@ -6030,6 +6587,7 @@ function game_loop() {
                                     return;
                                 }
 
+                                let impact_position = null;
                                 if (!projectile.no_hit_particles) {
                                     // 
                                     //  ## Particle effects and hit position calculation
@@ -6049,7 +6607,7 @@ function game_loop() {
                                     let size_proportion = (ball.radius) / total_hitbox_size;
 
                                     let difference_vector = proj_hitbox_position.sub(ball.position);
-                                    let impact_position = ball.position.add(difference_vector.mul(distance_proportion * size_proportion));
+                                    impact_position = ball.position.add(difference_vector.mul(distance_proportion * size_proportion));
 
                                     let particle = new Particle(
                                         impact_position, 0, 2 * (projectile.hit_particles_override_sizemul ?? 1),
@@ -6085,6 +6643,11 @@ function game_loop() {
                                         impact_sounds++;
                                         play_audio(result.snd, result.gain);
                                     }
+                                }
+
+                                // Jiggle
+                                if (impact_position && ball.jiggling_enabled()) {
+                                    do_jelly_projectile_hit(board, ball, projectile, impact_position, result);
                                 }
 
                                 hitstop = Math.max(hitstop, result.hitstop ?? 0);
@@ -6156,7 +6719,7 @@ function game_loop() {
                                 // Rest of logic
                                 //
 
-                                play_audio("thud");
+                                play_thud();
                             }
                         });
                     })
@@ -6182,6 +6745,7 @@ function game_loop() {
                             }
 
                             if (!result.skip_default_explosion) {
+                                do_jelly_explosion(board, ball);
                                 ball.do_default_explosion();
                             }
 
@@ -6258,17 +6822,33 @@ function game_loop() {
                 if (ending_game_timer <= 0) {
                     // this means if _max is >0, there will always be at least one frame of "grace period"
                     if (music_audio && music_audio[3] && !triggered_game_end_mus) {
-                        if (music_audio[3].startsWith("mm_")) {
-                            let maud = music_audio[3];
-
-                            // stop_music();
-                            let gains = [0.2, 0.15, 0.11, 0.125];
-                            let musicid = Number.parseInt(maud[3])-1;
-                            fade_out_audio(music_audio[0].source, gains[musicid], 0.3);
+                        if (do_roguelike_postgame && roguelike_failed) {
+                            stop_music();
 
                             board.set_cutscene_timer(new Timer(b => {
-                                play_audio(maud + "e", gains[musicid] + 0.05);
-                            }, 0.6))
+                                play_audio("sp_lose1", 0.2);
+                            }, 0.5));
+
+                            board.set_cutscene_timer(new Timer(b => {
+                                play_music("upusen_daydream_drive_cut", 0.15)
+                            }, 5));
+                        } else {
+                            if (music_audio[3].startsWith("mm_")) {
+                                let maud = music_audio[3];
+
+                                // stop_music();
+                                let gains = [0.2, 0.15, 0.11, 0.125];
+                                let musicid = Number.parseInt(maud[3])-1;
+                                fade_out_audio(music_audio[0].source, gains[musicid], 0.3);
+
+                                board.set_cutscene_timer(new Timer(b => {
+                                    play_audio(maud + "e", gains[musicid] + 0.05);
+                                }, 0.6))
+                            } else if (do_roguelike_postgame && !triggered_game_end_mus) {
+                                play_audio("mahjong_jingle_win");
+
+                                stop_music();
+                            }
                         }
                     }
                     
@@ -6311,11 +6891,17 @@ function game_loop() {
                 // "animation"
                 render_victory(board, match_end_timeout);
 
-                if (match_end_timeout <= 0) {
-                    if (!muted)
+                let threshold = 0;
+                if (do_roguelike_postgame) {
+                    threshold = 1750;
+                }
+
+                if (match_end_timeout <= threshold) {
+                    if (!muted && !roguelike_failed) {
                         reset_audio_buffer();
                     
-                    document.querySelector("#loading_prompt").classList.add("hidden");
+                        document.querySelector("#loading_prompt").classList.add("hidden");
+                    }
 
                     if (board.remaining_players().length == 1 && winrate_tracking) {
                         searched_games++;
