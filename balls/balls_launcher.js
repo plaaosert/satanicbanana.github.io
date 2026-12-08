@@ -1984,6 +1984,7 @@ function setup_match_search(num_candidates, settings) {
                     }, null)
 
                     cancel_match_search();
+                    play_audio("WINNER", 0.075);
                     let response = confirm("Found it!\n\nPlay now?");
                     console.log(`Tension: ${replay_picked.tension.toFixed(2)}`);
                     console.log(`Highest survivor hp: ${highest_survivor_hp}`);
@@ -3172,6 +3173,8 @@ document.addEventListener("DOMContentLoaded", function() {
         // selected_ball_info['ball2'].name = "SORD";
         // document.querySelector("#ultimates_checkbox").checked = true;
     }
+
+    document.querySelector("#ultimates_checkbox").checked = true;
 
     // force ball in slot 1 and slot 2
     // selected_ball_info.ball1.name = "Dummy";

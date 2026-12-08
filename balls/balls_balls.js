@@ -1100,6 +1100,7 @@ class WeaponBall extends Ball {
 
     set_colour(to_col) {
         this.colour = to_col;
+        this.update_col_datas();
         this.needs_aero_setup = true;
     }
 
@@ -8322,6 +8323,22 @@ class HandBall extends WeaponBall {
             )
         }
     }
+
+    render_reduced_stats(canvas, ctx, x_anchor, y_anchor, sizedown) {
+        this.start_writing_desc(ctx, x_anchor, y_anchor, sizedown);
+
+        this.write_desc_line(
+            `The hand.`
+        )
+        this.hands_sprites.forEach((s, i) => {
+            this.write_desc_line(
+                HandBall.emojis[s], false, null, s == "hand_tired" ? "gray" : null, true, (12 * 6) + (i * 12)
+            )
+        })
+        this.write_desc_line(
+            `Damage: ${this.punch_damage.toFixed(2)} punch / ${this.grab_damage_initial.toFixed(2)} + ${this.grab_damage_impact.toFixed(2)} grab`
+        )
+    }
 }
 
 class ChakramBall extends WeaponBall {
@@ -9901,6 +9918,23 @@ class AxeBall extends WeaponBall {
                 `Projectile damage: ${this.projectile_damage.toFixed(2)}`, true
             )
         }
+    }
+
+    render_reduced_stats(canvas, ctx, x_anchor, y_anchor, sizedown) {
+        this.start_writing_desc(ctx, x_anchor, y_anchor, sizedown);
+
+        if (this.level >= AWAKEN_LEVEL) {
+            this.write_desc_line(
+                `Swings a highly damaging axe which shoots projectiles.`, true
+            )
+        } else {
+            this.write_desc_line(
+                `Swings a highly damaging axe.`
+            )
+        }
+        this.write_desc_line(
+            `Damage: ${this.damage.toFixed(1).padEnd(5)} |${">".repeat(Math.floor(this.damage / 2))}`
+        )
     }
 }
 
@@ -15254,6 +15288,68 @@ class DrillBall extends WeaponBall {
             `Rotation speed: ${this.speed_base.toFixed(0)} deg/s`
         )
     }
+
+    render_reduced_stats(canvas, ctx, x_anchor, y_anchor, sizedown) {
+        this.start_writing_desc(ctx, x_anchor, y_anchor, sizedown);
+
+        if (this.level >= AWAKEN_LEVEL) {
+            this.write_desc_line(
+                `Has no burrow cooldown.`, true
+            )
+        } else {
+            this.write_desc_line(
+                `Burrows into walls to surprise enemies.`
+            )
+        }
+        
+        if (this.burrow_duration <= 0) {
+            if (this.rapidfire_time > 0) {
+                this.write_desc_line(
+                    `Damage: ${this.damage.toFixed(2)}+++ |${">".repeat(Math.floor(this.damage * 7))}`
+                )
+            } else {
+                this.write_desc_line(
+                    `Damage: ${this.non_rapidfire_damage.toFixed(2)}`
+                )
+            }
+        } else {
+            let barsiz = 20;
+            let num_cells = Math.ceil(barsiz * (this.burrow_duration / this.burrow_last_duration));
+            let num_empty = barsiz - num_cells;
+            this.write_desc_line(
+                `Burrowed: ${this.burrow_duration.toFixed(1)}s [${"#".repeat(num_cells)}${" ".repeat(num_empty)}]`,
+                this.level >= AWAKEN_LEVEL
+            )
+        }
+
+        if (this.dash_duration > 0) {
+            this.write_desc_line(
+                `Dash active!`
+            )
+        } else {
+            let barsiz = 16;
+            let num_cells = Math.ceil(barsiz * (this.dash_cooldown / this.dash_cooldown_max));
+            let num_empty = barsiz - num_cells;
+            this.write_desc_line(
+                `Dash cooldown:   ${this.dash_cooldown.toFixed(1)}s [${"#".repeat(num_cells)}${" ".repeat(num_empty)}]`
+            )
+        }
+
+        if (this.burrow_cooldown <= 0) {
+            this.write_desc_line(
+                `Burrow ready!`,
+                this.level >= AWAKEN_LEVEL
+            )
+        } else {
+            let barsiz = 16;
+            let num_cells = Math.min(barsiz, Math.ceil(barsiz * (this.burrow_cooldown / this.burrow_cooldown_max)));
+            let num_empty = barsiz - num_cells;
+            this.write_desc_line(
+                `Burrow cooldown: ${this.burrow_cooldown.toFixed(1)}s [${"#".repeat(num_cells)}${" ".repeat(num_empty)}]`,
+                this.level >= AWAKEN_LEVEL
+            )
+        }
+    }
 }
 
 class WrenchBall extends WeaponBall {
@@ -15588,7 +15684,7 @@ class WrenchTurretLv1Ball extends WeaponBall {
         this.damage_base = 1;
         this.speed_base = 120;
 
-        this.affected_by_gravity = false;1
+        this.affected_by_gravity = false;
 
         this.shot_cooldown_max = 0.55;
         this.shot_cooldown = this.shot_cooldown_max;

@@ -991,6 +991,12 @@ class BigBall extends DummyBall {
                 }, 0.1))
             }
         }
+
+        for (let i=0; i<24; i++) {
+            if (this.lifetime >= 5 * i) {
+                this.board.achievements[`bigball_lifetime_gt_${i*5}s`] = true;
+            }
+        }
     }
 
     hit_other(other, with_weapon_index) {
