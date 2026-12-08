@@ -893,8 +893,18 @@ function spawn_selected_balls() {
 
     // standard map
     let map_config = map_configs["S"];
-    if (document.querySelector("#ultimates_checkbox").checked) {
-        map_config = map_configs["SUL"];
+    if (document.querySelector("#knockout_checkbox").checked) {
+        if (document.querySelector("#ultimates_checkbox").checked) {
+            map_config = map_configs["SUL_BO3"];
+        } else {
+            map_config = map_configs["S_BO3"];
+        }
+    } else {
+        if (document.querySelector("#ultimates_checkbox").checked) {
+            map_config = map_configs["SUL"];
+        } else {
+            map_config = map_configs["S"];
+        }
     }
 
     start_game(
@@ -910,6 +920,54 @@ function spawn_selected_balls() {
 
 let christmas = false;
 let new_year = false;
+
+function spawn_game_balls(board, ball_classes, cols, players, ball_levels, positions, skins, display_on_spawn) {
+    let balls = [];
+    let balls_protos = [];
+    cols.forEach((col, index) => {
+        let ball_proto = ball_classes[index];
+
+        if (board.lives[players[index].id] <= 0)
+            return;
+
+        if (ball_proto) {
+            let lvl = ball_levels[index];
+            let ball = new ball_proto(
+                board, 1, default_ball_radius, col, 
+                null, null, players[index], lvl, index % 2 == 1
+            );
+
+            ball.randomise_weapon_rotations();
+
+            board.spawn_ball(ball, positions[index]);
+            if (ball.START_MUSIC) {
+                board.set_timer(new Timer(() => {
+                    play_music(ball.START_MUSIC);
+                }, 0.0001));
+            }
+            
+            ball.set_skin(skins[index]);
+
+            ball.spawned_index = index;
+            
+            if (christmas) {
+                let hat_particle = new Particle(ball.position, 0, 1, entity_sprites.get("festive red hat"), 0, 99999, false);
+                board.spawn_particle(hat_particle, ball.position);
+
+                ball.linked_hat_particle = hat_particle;
+            }
+
+            ball.display = display_on_spawn;
+
+            balls.push(ball);
+            balls_protos.push(ball_proto);
+        }
+    })
+
+    board.starting_system_energy = board.calculate_system_energy();
+
+    return {"balls": balls, "balls_protos": balls_protos};
+}
 
 function start_game(framespeed, seed, cols, positions, ball_classes, ball_levels, players, skins, starting_hp, max_game_duration, board_size, powerups, map_config) {
     document.activeElement.blur();
@@ -954,48 +1012,16 @@ function start_game(framespeed, seed, cols, positions, ball_classes, ball_levels
         board.forced_time_deltas = framespeed == 0 ? 0 : 1000 / framespeed;
         board.set_random_seed(seed);
 
-        let balls = [];
+        let balls_info = spawn_game_balls(
+            board,
+            ball_classes, cols, players, ball_levels,
+            positions, skins, skipping
+        );
 
-        cols.forEach((col, index) => {
-            let ball_proto = ball_classes[index];
-            if (ball_proto) {
-                let lvl = ball_levels[index];
-                let ball = new ball_proto(
-                    board, 1, default_ball_radius, col, 
-                    null, null, players[index], lvl, index % 2 == 1
-                );
-
-                ball.randomise_weapon_rotations();
-
-                board.spawn_ball(ball, positions[index]);
-                if (ball.START_MUSIC) {
-                    board.set_timer(new Timer(() => {
-                        play_music(ball.START_MUSIC);
-                    }, 0.0001));
-                }
-                
-                ball.set_skin(skins[index]);
-
-                ball.spawned_index = index;
-                
-                if (christmas) {
-                    let hat_particle = new Particle(ball.position, 0, 1, entity_sprites.get("festive red hat"), 0, 99999, false);
-                    board.spawn_particle(hat_particle, ball.position);
-
-                    ball.linked_hat_particle = hat_particle;
-                }
-
-                ball.display = skipping;
-
-                balls.push(ball_proto);
-            }
-        })
-
-        start_balls = balls;
-
-        board.starting_system_energy = board.calculate_system_energy();
+        start_balls = balls_info.balls_protos;
 
         board.starting_positions = [...positions];
+        board.starting_ball_classes = ball_classes;
         board.starting_balls = ball_classes.map(c => c?.name);
         board.starting_levels = ball_levels;
         board.starting_players = players;
@@ -1022,6 +1048,8 @@ function start_game(framespeed, seed, cols, positions, ball_classes, ball_levels
             zoom_level = map_config.initial_zoom_level;
             camera_mode = map_config.camera_mode;
             camera_data = {};
+            
+            board.setup_lives(map_config.ball_lives ?? 1);
         }
 
         // board.spawn_object(new BaseObject(
@@ -3168,9 +3196,9 @@ document.addEventListener("DOMContentLoaded", function() {
             document.querySelector("#ultimates_checkbox").checked = true;
         }
 
-        // selected_ball_info['ball1'].level = 99;
-        // selected_ball_info['ball1'].name = "Lead-Ununennium";
-        // selected_ball_info['ball2'].name = "SORD";
+        selected_ball_info['ball1'].level = 99;
+        selected_ball_info['ball1'].name = "SORD";
+        selected_ball_info['ball2'].name = "Super Dummy";
         // document.querySelector("#ultimates_checkbox").checked = true;
     }
 
@@ -3320,7 +3348,7 @@ document.addEventListener("DOMContentLoaded", function() {
 })
 
 // entity_sprites late setup
-let icon_objs = [...main_selectable_balls, ...additional_selectable_balls];
+let icon_objs = selectable_balls;
 icon_objs.map(b => b.ball_name.toLowerCase()).forEach(n => {
     let t = new Image(128, 128);
     let ts = [];

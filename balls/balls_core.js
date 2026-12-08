@@ -354,6 +354,51 @@ const map_configs = {
         camera_mode: CAMERA_MODES.STATIC,
     },
 
+    "S_BO3": {
+        id: "S_BO3",
+        name: "Standard (2-Life Knockout)",
+        desc: "Same as Standard, plus each ball set to have 2 lives (to produce a Best of 3 in a 1v1)",
+        gravity: new Vector2(0, 9810),
+        size: 512 * 16,
+        extra_walls: board => null,
+        
+        // objects are generalised ball-like objects that optionally have collision,
+        // but do not interact with weapons
+        // they still run weaponsteps, but collision isn't checked with them
+        // they are usually, but may not be, kinematic
+        extra_objects: board => null,
+
+        extra_balls: board => null,
+
+        initial_zoom_level: 1,
+        camera_mode: CAMERA_MODES.STATIC,
+
+        ball_lives: 2,
+    },
+
+    "SUL_BO3": {
+        id: "SUL_BO3",
+        name: "Standard - Ultimates (2-Life Knockout)",
+        desc: "Same as Standard but with ultimates enabled, and each ball set to have 2 lives (to produce a Best of 3 in a 1v1)",
+        gravity: new Vector2(0, 9810),
+        size: 512 * 16,
+        extra_walls: board => null,
+        
+        // objects are generalised ball-like objects that optionally have collision,
+        // but do not interact with weapons
+        // they still run weaponsteps, but collision isn't checked with them
+        // they are usually, but may not be, kinematic
+        extra_objects: board => null,
+
+        extra_balls: board => null,
+
+        initial_zoom_level: 1,
+        camera_mode: CAMERA_MODES.STATIC,
+
+        ultimates_enabled: true,
+        ball_lives: 2,
+    },
+
     "BR1": {
         id: "BR1",
         name: "Battle Royale 1",
@@ -451,6 +496,10 @@ board => {
 const DEFAULT_POWERUPS_FREQUENCY = [10, 20];
 
 const entity_sprites = new Map([
+    ["aero", 1, "icons/"],
+    ["unknown", 1, "icons/"],
+    ["black", 1, "etc/"],
+
     // Vista - https://www.reddit.com/r/FrutigerAero/comments/1eqwt3s/windows_vistainspired_wallpapers_i_made_in_about/
     ["vista", 1, "etc/"],
     ["jellybg", 1, "etc/"],
@@ -1311,6 +1360,8 @@ let audios_list = [
     ["cirqus_01", "snd/cirqus_01.wav"],
     ["cirqus_02", "snd/cirqus_02.wav"],
     ["cirqus_03", "snd/cirqus_03.wav"],
+    ["cirqus_victory_mini", "snd/cv_sfx_018.wav"],
+    ["cirqus_victory_mega", "snd/cv_sfx_027.wav"],
 
     // CS:GO (CS2)
     ["bomb_beep", "snd/bomb_beep.mp3"],
@@ -1665,6 +1716,10 @@ class Particle {
 
         /** @type {[ParticleComponent]} */
         this.components = [];
+
+        // If true, particle uses screen coordinates.
+        // There! Now sizing is *your* problem!
+        this.screen_space = false;
     }
 
     expire() {
@@ -2350,10 +2405,11 @@ class FollowingTextParticle extends TextParticle {
 
 class ShakingComponent extends ParticleComponent {
     // set fix_offset to true for particles that don't manage their own position
-    constructor(board, magnitude, frequency, fix_offset=false) {
+    constructor(board, magnitude, frequency, fix_offset=false, magnitude_gain_over_time=0) {
         super(board);
 
         this.magnitude = magnitude;
+        this.magnitude_gain_over_time = magnitude_gain_over_time;
         this.offset = null;
 
         this.shake_timeout = 0;
@@ -2371,6 +2427,7 @@ class ShakingComponent extends ParticleComponent {
 
     pass_time(particle, time_delta) {
         this.shake_timeout -= time_delta;
+        this.magnitude += this.magnitude_gain_over_time * time_delta;
         while (this.shake_timeout <= 0) {
             this.shake_timeout += this.shake_max;
 
@@ -3077,8 +3134,12 @@ class Board {
         this.random_seed = null;
 
         this.starting_balls = null;
+        this.starting_ball_classes = null;
         this.starting_levels = null;
         this.starting_players = null;
+        this.starting_positions = null;
+        this.starting_skins = null;
+        this.starting_cols = null;
 
         this.map_config = null;
 
@@ -3121,6 +3182,14 @@ class Board {
         this.ultimate_global_cooldown = 0;
 
         this.combos = {};
+
+        this.max_lives = 1;
+        this.lives = {};
+    }
+
+    setup_lives(amt) {
+        this.max_lives = amt;
+        this.starting_players.forEach(p => this.lives[p.id] = amt);
     }
 
     trigger_ultimates_cooldown() {
@@ -4851,9 +4920,9 @@ function render_game(board, time_delta, collision_boxes=false, velocity_lines=fa
             return;
         }
 
-        let particle_screen_pos = scaling.wtsp(particle.position)
+        let particle_screen_pos = particle.screen_space ? particle.position : scaling.wtsp(particle.position);
 
-        let siz = particle.size * scaling.true_zoom_level * 128;
+        let siz = particle.screen_space ? particle.size : (particle.size * scaling.true_zoom_level * 128);
 
         particle_screen_pos = particle_screen_pos.add(new Vector2(-siz, -siz).mul(0));
 
@@ -4885,7 +4954,7 @@ function render_game(board, time_delta, collision_boxes=false, velocity_lines=fa
                 particle.shortcut_pp_text ?? false
             );
         } else if (particle.typ == PARTICLE_TYPE.LINE) {
-            let particle_end_pos = scaling.wtsp(particle.target_position);
+            let particle_end_pos = particle.screen_space ? particle.target_position : scaling.wtsp(particle.target_position);
 
             ctx.lineWidth = particle.size * zoom_level;
             ctx.strokeStyle = particle.colour.css();
@@ -5913,6 +5982,140 @@ function render_postopening(board) {
     }
 }
 
+/**
+ * @param {Board} board 
+ */
+function create_end_round_particles(board, not_losing_player) {
+    // losing_player might be null
+    // player display format is 2 per row
+    let format_x_offset = 64;
+    let format_y_offset = 128;
+
+    let collected_players = [];
+    board.starting_players.forEach(p => {
+        if (!collected_players.find(p2 => p.id == p2.id))
+            collected_players.push(p);
+    })
+
+    let ypos = Math.round((canvas_height / 2) + -format_y_offset * ((Math.floor(board.starting_players.length / 2) - 1) * 0.5));
+
+    let total_duration = 4.5;
+    let first_expl = true;
+
+    for (let i=0; i<collected_players.length; i++) {
+        let player = collected_players[i];
+        let dir_sign = i % 2 == 0 ? -1 : 1;
+        let xpos = Math.round((canvas_width / 2) + (format_x_offset * dir_sign));
+
+        let lives_spacing = 48;
+        // Icon should be the icon of the first player ball for that player
+        let representative_ball = board.starting_ball_classes[
+            board.starting_players.findIndex(pl => pl.id == player.id)
+        ];
+        let representative_col = board.starting_cols[
+            board.starting_players.findIndex(pl => pl.id == player.id)
+        ];
+        let icon = entity_sprites.get(`icon_${representative_ball.ball_name.toLowerCase()}`);
+        if (!icon) {
+            icon = entity_sprites.get("unknown");
+        }
+
+        let txt = "";
+        let player_balls = [];
+        board.starting_players.forEach((p, index) => {
+            if (p.id == player.id)
+                player_balls.push(board.starting_ball_classes[index])
+        });
+
+        if (player_balls[0])
+            txt += player_balls[0].ball_name;
+
+        if (player_balls[1])
+            txt += ` and ${player_balls.length-1} more`;
+
+        function make_sp_text(txtsize, txt, dir_sign, ypos_plus=0) {
+            let txt_pos_mod = 0;
+            if (dir_sign == -1) {
+                txt_pos_mod = -txt.length * (txtsize / 2) * 0.5;
+                txt_pos_mod += (txtsize / 1);
+            } else {
+                txt_pos_mod = txt.length * (txtsize / 2) * 0.5;
+                txt_pos_mod -= (txtsize / 1);
+            }
+
+            let pos = new Vector2(xpos + txt_pos_mod, ypos - 32 + ypos_plus);
+            let sp = board.spawn_particle(new TextParticle(
+                pos, 1, txt, Colour.from_array(representative_col),
+                board, txtsize, total_duration
+            ), pos);
+            sp.add_component(new FadeOutParticleComponent(
+                board, total_duration - 0.5, 1
+            )).add_component(new FadeInParticleComponent(
+                board, 0.25, 1
+            ))
+            sp.screen_space = true;
+        }
+
+        make_sp_text(22, txt, dir_sign);
+
+        let n = board.lives[player.id];
+        if (player.id != not_losing_player.id)
+            n++;
+
+        make_sp_text(22, "____".repeat(n), dir_sign, 4);
+
+        for (let lc=0; lc<board.lives[player.id]; lc++) {
+            let xt = xpos + (lives_spacing * lc * dir_sign);
+            let sp = board.spawn_particle(new Particle(
+                new Vector2(xt, ypos), 0, 2,
+                icon, 0, total_duration, true
+            ), new Vector2(xt, ypos));
+            sp.add_component(new FadeOutParticleComponent(
+                board, total_duration - 0.5, 1
+            )).add_component(new FadeInParticleComponent(
+                board, 0.25, 1
+            ))
+            sp.screen_space = true;
+        }
+
+        if (player.id != not_losing_player.id && board.lives[player.id] >= 0) {
+            // it lost a life, so display it here but with shakingcomponent
+            let xt = xpos + (lives_spacing * (board.lives[player.id]) * dir_sign);
+            let sp = board.spawn_particle(new Particle(
+                new Vector2(xt, ypos), 0, 2,
+                icon, 0, total_duration - 2, true
+            ), new Vector2(xt, ypos));
+            sp.screen_space = true;
+            sp.add_component(new FadeInParticleComponent(
+                board, 0.25, 1
+            )).add_component(new ShakingComponent(
+                board, 0, 0.01, true, 4
+            ));
+
+            let yp = ypos + 0;
+            board.set_timer(new Timer(_ => {
+                let p = new Vector2(xt + 16, yp - 16);
+                let sp = board.spawn_particle(new Particle(
+                    p, 0, 8,
+                    entity_sprites.get("explosion"), 12, 10, false
+                ), p);
+                sp.screen_space = true;
+            }, total_duration - 2.5));
+
+            if (first_expl) {
+                board.set_timer(new Timer(_ => {
+                    play_audio("explosion", 0.08);
+                }, total_duration - 2.5));
+                first_expl = false;
+            }
+        }
+
+        if (i % 2 == 1) {
+            ypos += format_y_offset;
+        }
+    }
+}
+
 function make_default_player(pid) {
     return {
         id: pid,
@@ -6863,6 +7066,139 @@ function game_loop() {
                     board.ultimates_paused = false;
                 
                 ending_game_timer = ending_game_timer_max;
+            }
+
+            // Lives. Ignore this if board's life count is <= 1.
+            if (ending_game && board?.max_lives > 1) {
+                if (board.respawn_cinematic) {
+                    // just pass
+                    ending_game = false;
+                } else {
+                    let remaining_players = board?.remaining_players();
+                    let restarting = true;
+                    if (remaining_players.length == 1) {
+                        Object.keys(board.lives).forEach(k => {
+                            if (k != remaining_players[0].id) {
+                                board.lives[k]--;
+                            }
+                        })
+                        
+                        if (Object.keys(board.lives).every(k => {
+                            return board.lives[k] <= 0 || k == remaining_players[0].id
+                        })) {
+                            restarting = false;
+                        }
+                    } else {
+                        // it's 0 - draw
+                    }
+
+                    if (restarting) {
+                        board.set_timer(new Timer(_ => {
+                            let destroyed_balls = [];
+                            board.balls.forEach(b => {
+                                board.spawn_particle(new Particle(
+                                    b.position, 0, 1 * (b.radius / 512), entity_sprites.get("explosion_small"), 12, 3, false
+                                ), b.position);
+
+                                destroyed_balls.push(b);
+                            })
+
+                            board.balls = [];
+                            
+                            let cols_objs = board.starting_cols.map(cd => Colour.from_array(cd));
+                            let balls = spawn_game_balls(
+                                board,
+                                board.starting_ball_classes,
+                                cols_objs,
+                                board.starting_players,
+                                board.starting_levels,
+                                board.starting_positions,
+                                board.starting_skins,
+                                false
+                            ).balls;
+
+                            balls.forEach(b => {
+                                b.skip_physics = true;
+                            });
+
+                            board.set_timer(new Timer(_ => {
+                                balls.forEach(b => {
+                                    b.display = true;
+                                    board.spawn_particle(new Particle(
+                                        b.position, 0, 1 * (b.radius / 512),
+                                        entity_sprites.get("explosion_small"), 12, 3, false
+                                    ), b.position);
+                                });
+                            }, 0.125));
+
+                            board.set_timer(new Timer(_ => {
+                                balls.forEach(b => {
+                                    b.skip_physics = false;
+                                    b.add_velocity(
+                                        random_on_circle(
+                                            random_float(512 * 5, 512 * 10, board.random),
+                                            board.random
+                                        )
+                                    )
+                                });
+
+                                // Duration and duration_plus_cutscenes are not reset.
+                                // This is intentional, because in this case the time limit
+                                // applies for the whole match.
+                                // The reset is designed to be a reasonably complete,
+                                // but not fully complete, reset.
+                                // Timers aren't reset. My advice? Don't have timers that run forever! Idiot!
+                                board.projectiles = [];
+                                play_audio("battle_royale_gong");
+                                board.respawn_cinematic = false;
+                            }, 1.1));
+
+                            destroyed_balls.forEach((db, index) => {
+                                let target_new_ball = board.balls.find(ball => ball.spawned_index == db.spawned_index);
+
+                                if (target_new_ball) {
+                                    for (let i=0; i<8; i++) {
+                                        board.spawn_particle(new EnergyBurstParticle(
+                                            db.position, 0.6, entity_sprites.get("railgun_point"),
+                                            0, 16, true,
+                                            25000, 120000,
+                                            target_new_ball,
+                                            db.colour,
+                                            4, 2, 0, true
+                                        ), db.position)
+                                    }
+                                }
+                            });
+                        }, 6));
+                    } else {
+                        board.set_timer(new Timer(_ => {
+                            board.respawn_cinematic = false;
+                            board.max_lives = 0;
+                            // stop_music();
+                            // play_audio("cirqus_victory_mega");
+                        }, 5));
+                    }
+
+                    board.set_timer(new Timer(_ => {
+                        let sp = board.spawn_particle(new Particle(
+                            new Vector2(canvas_width / 2, canvas_height / 2), 0, canvas_width * 2,
+                            entity_sprites.get("black"), 0, 5, true
+                        ), new Vector2(canvas_width / 2, canvas_height / 2));
+                        sp.add_component(new FadeOutParticleComponent(
+                            board, 5 - 0.5, 0.75
+                        )).add_component(new FadeInParticleComponent(
+                            board, 0.25, 0.75
+                        ));
+                        sp.screen_space = true;
+                    }, 0.7));
+
+                    board.set_timer(new Timer(_ => {
+                        create_end_round_particles(board, remaining_players[0]);
+                    }, 1.2));
+                    
+                    ending_game = false;
+                    board.respawn_cinematic = true;
+                }
             }
 
             if (ending_game) {

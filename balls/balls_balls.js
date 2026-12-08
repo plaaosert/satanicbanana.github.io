@@ -1859,6 +1859,11 @@ class WeaponBall extends Ball {
 
     check_ultimate() {
         if (this.has_an_ultimate()) {
+            // if the board is in the middle of something else...
+            if (this.board.respawn_cinematic) {
+                return false;
+            }
+
             // if we're somehow dead, prevent it
             if (this.hp <= 0) {
                 return false;
@@ -4503,7 +4508,7 @@ class DaggerBall extends WeaponBall {
                 if (prop >= 0.5 && !attacked_yet) {
                     this.board.trigger_ultimates_cooldown();
                     this.hit_other(attack_target, 998);
-                    make_generic_splat(this.board, attack_target, this.damage_base);
+                    make_generic_splat(this.board, attack_target, Math.min(25, this.damage_base));
                     attack_target.jiggle_forces = [];
 
                     attack_target.last_hit = 0;
@@ -5418,6 +5423,22 @@ class MagnumBall extends WeaponBall {
         )
         this.write_desc_line(
             `Coin rotation speed: ${(this.speed_base * 2.5).toFixed(0)} deg/s`
+        )
+        if (this.level >= AWAKEN_LEVEL) {
+            this.write_desc_line(
+                `Has an additional coin thrower.`, true
+            )
+        }
+    }
+
+    render_reduced_stats(canvas, ctx, x_anchor, y_anchor, sizedown) {
+        this.start_writing_desc(ctx, x_anchor, y_anchor, sizedown);
+
+        this.write_desc_line(
+            `Shots ricochet off coins for double damage.`, false, 10
+        )
+        this.write_desc_line(
+            `Bullet damage: ${this.proj_damage_base.toFixed(2)}`
         )
         if (this.level >= AWAKEN_LEVEL) {
             this.write_desc_line(
