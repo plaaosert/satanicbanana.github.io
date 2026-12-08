@@ -653,16 +653,26 @@ class WeaponBall extends Ball {
     }
 
     add_jiggle_force(force, angle) {
+        if (!this.jiggling_enabled())
+            return;
+
+        let total_jiggle_forces = this.jiggle_forces.reduce((t, jf) => t * jf.position, 1);
+        let reduction_factor = 1;
+        let threshold = 1;
+        if (total_jiggle_forces > threshold) {
+            reduction_factor /= total_jiggle_forces / threshold;
+        }
+
         for (let i=0; i<this.jiggle_forces.length; i++) {
             if (this.jiggle_forces[i].angle == angle) {
-                this.jiggle_forces[i].force += force;
+                this.jiggle_forces[i].force += force * reduction_factor;
                 return;
             }
         }
 
         this.jiggle_forces.push({
             position: 1,
-            force: force,
+            force: force * reduction_factor,
             angle: angle
         });
     }
