@@ -5855,7 +5855,7 @@ function render_opening(board, time_delta) {
 
 let switching_music = false;
 let fn_on_next_gametick = null;
-function play_appropriate_music(board, start=true, just_prepare=false) {
+function play_appropriate_music(board, start=true, just_prepare=false, seed_append="") {
     if (!board.balls.some(b => b.START_MUSIC) && !skip_starting_music) {
         stop_music();
         if (switching_music) {
@@ -5879,31 +5879,31 @@ function play_appropriate_music(board, start=true, just_prepare=false) {
 
         if (AERO_BACKGROUND == AERO_BACKGROUNDS.MACINTOSH) {
             let gains = [0.2, 0.1, 0.16];
-            let index = random_int(0, gains.length, get_seeded_randomiser(board.random_seed+1));
+            let index = random_int(0, gains.length, get_seeded_randomiser(board.random_seed+1 + seed_append));
 
             name = `upusen_${index+1}`
             gain = gains[index];
         } else if (AERO_BACKGROUND == AERO_BACKGROUNDS.ALIEN_PLANET) {
             let gains = [0.05, 0.05, 0.07, 0.07];
-            let index = random_int(0, gains.length, get_seeded_randomiser(board.random_seed));
+            let index = random_int(0, gains.length, get_seeded_randomiser(board.random_seed + seed_append));
             
             name = `bust_a_move_${index+1}`;
             gain = gains[index];
         } else if (AERO_BACKGROUND == AERO_BACKGROUNDS.VISTA) {
             let gains = [0.2, 0.15, 0.11, 0.125];
-            let index = random_int(0, gains.length, get_seeded_randomiser(board.random_seed));
+            let index = random_int(0, gains.length, get_seeded_randomiser(board.random_seed + seed_append));
 
             name = `mm_${index+1}`;
             gain = gains[index];
         } else if (AERO_BACKGROUND == AERO_BACKGROUNDS.PARALLAX_GRID) {
-            let idx = random_int(0, dnb_info.length, get_seeded_randomiser(board.random_seed));
+            let idx = random_int(0, dnb_info.length, get_seeded_randomiser(board.random_seed + seed_append));
 
             name = `dnb_${idx}`;
             gain = dnb_info[idx][3];
         } else {
             name = `2048_${seeded_random_from_array(
                 allowed_2048_songs,
-                get_seeded_randomiser(board.random_seed)
+                get_seeded_randomiser(board.random_seed + seed_append)
             )}`;
 
             gain = 0.2;
@@ -7098,9 +7098,9 @@ function game_loop() {
                         board.set_timer(new Timer(_ => {
                             let destroyed_balls = [];
                             board.balls.forEach(b => {
-                                board.spawn_particle(new Particle(
-                                    b.position, 0, 1 * (b.radius / 512), entity_sprites.get("explosion_small"), 12, 3, false
-                                ), b.position);
+                                // board.spawn_particle(new Particle(
+                                //     b.position, 0, 1 * (b.radius / 512), entity_sprites.get("explosion_small"), 12, 3, false
+                                // ), b.position);
 
                                 destroyed_balls.push(b);
                             })
@@ -7152,14 +7152,19 @@ function game_loop() {
                                 // Timers aren't reset. My advice? Don't have timers that run forever! Idiot!
                                 board.projectiles = [];
                                 play_audio("battle_royale_gong");
+                                if (music_audio[3].startsWith("mm_")) {
+                                    play_appropriate_music(board, true, false, board.duration);
+                                }
+
                                 board.respawn_cinematic = false;
+                                triggered_game_end_mus = false;
                             }, 1.1));
 
                             destroyed_balls.forEach((db, index) => {
                                 let target_new_ball = board.balls.find(ball => ball.spawned_index == db.spawned_index);
 
                                 if (target_new_ball) {
-                                    for (let i=0; i<8; i++) {
+                                    for (let i=0; i<16; i++) {
                                         board.spawn_particle(new EnergyBurstParticle(
                                             db.position, 0.6, entity_sprites.get("railgun_point"),
                                             0, 16, true,
