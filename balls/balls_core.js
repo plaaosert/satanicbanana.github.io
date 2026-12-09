@@ -6031,7 +6031,7 @@ function create_end_round_particles(board, not_losing_player) {
             txt += player_balls[0].ball_name;
 
         if (player_balls[1])
-            txt += ` and ${player_balls.length-1} more`;
+            txt += ` +${player_balls.length-1}`;
 
         function make_sp_text(txtsize, txt, dir_sign, ypos_plus=0) {
             let txt_pos_mod = 0;
