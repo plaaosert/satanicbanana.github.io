@@ -130,6 +130,14 @@ function lerp_arr(from, to, amt, round=false) {
 
 // Rebalance a weighted array so it sums to 1.
 // Required before being able to run weighted array random.
+/**
+ * @typedef {[number, ...any]} WeightedArray
+ */
+
+/**
+ * @param {WeightedArray} arr 
+ * @returns {WeightedArray}
+ */
 function balance_weighted_array(arr) {
     let sum = arr.reduce((p, c) => p + c[0], 0);
     return arr.map(t => [t[0] / sum, ...t.slice(1)]);
@@ -170,6 +178,23 @@ function compat_round(v) {
 
 function compat_pow(x, y) {
     return compat_floor(Math.pow(x, y));
+}
+
+/**
+ * @param {...[any]} arrays
+ * @returns {[any]} 
+ */
+function intersect(...arrays) {
+    let intersection = new Set();
+    arrays.forEach(array => {
+        array.forEach(item => {
+            if (arrays.every(arr => arr.includes(item))) {
+                intersection.add(item);
+            }
+        });
+    });
+
+    return [...intersection.keys()];
 }
 
 /*
@@ -351,6 +376,7 @@ const NumberFormat = {
     METRIC: 2,
 }
 
+let DEFAULT_SF = -1;
 function format_number(val, typ, max_val=1e6) {
     let method = typ ? typ : NumberFormat.SCIENTIFIC;
 
@@ -371,7 +397,14 @@ function format_number(val, typ, max_val=1e6) {
                 
                 return `-${frac}e${digits}`;
             } else {
-                return val.toLocaleString();
+                if (DEFAULT_SF != -1) {
+                    return val.toLocaleString('en', {
+                        minimumFractionDigits: DEFAULT_SF,
+                        maximumFractionDigits: DEFAULT_SF,
+                    });
+                } else {
+                    return val.toLocaleString();
+                }
             }
             break;
     }
@@ -828,6 +861,32 @@ class Colour {
     
         this.data = Array(4);
         this.get_data();
+    }
+
+    component_to_hex(c) {
+        let hex = this[c].toString(16);
+        return hex.length == 1 ? (`0${hex}`) : hex;
+    }
+
+    to_hex(always_with_alpha=false) {
+        if (always_with_alpha || this.a < 255) {
+            return `#${this.component_to_hex("r")}${this.component_to_hex("g")}${this.component_to_hex("b")}${this.component_to_hex("a")}`
+        } else {
+            return `#${this.component_to_hex("r")}${this.component_to_hex("g")}${this.component_to_hex("b")}`
+        }
+    }
+
+    /**
+     * Set a value of the Colour, returning the Colour to allow for chaining.
+     * @param {string} key
+     * @param {number} to
+     */
+    setalpha(to) {
+        let nc = new Colour(
+            this.r, this.g, this.b, to
+        );
+
+        return nc;
     }
 
     get_data() {
