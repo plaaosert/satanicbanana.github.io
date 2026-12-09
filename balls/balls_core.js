@@ -7198,7 +7198,7 @@ function game_loop() {
 
                     board.balls.forEach(b => {
                         b.takes_damage = false;
-                    })
+                    });
                     
                     ending_game = false;
                     board.respawn_cinematic = true;
