@@ -7195,6 +7195,10 @@ function game_loop() {
                     board.set_timer(new Timer(_ => {
                         create_end_round_particles(board, remaining_players[0]);
                     }, 1.2));
+
+                    board.balls.forEach(b => {
+                        b.takes_damage = false;
+                    })
                     
                     ending_game = false;
                     board.respawn_cinematic = true;
