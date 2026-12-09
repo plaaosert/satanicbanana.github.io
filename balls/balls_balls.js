@@ -473,6 +473,7 @@ class WeaponBall extends Ball {
         
         // -1 means it doesn't have an ult
         this.ult_cost = -1;
+        this.ult_needs_real_target = false;
         this.ult_cutscene_duration = null;
         this.ult_current_charge = 0;
         this.ult_charge_cooldown = 0;
@@ -1881,6 +1882,12 @@ class WeaponBall extends Ball {
             }
 
             if (this.ult_current_charge >= this.ult_cost) {
+                if (this.ult_needs_real_target) {
+                    let target = this.get_closest_real_enemy_and_distance();
+                    if (!target[0])
+                        return false;
+                }
+
                 return true;
             }
         }
@@ -3156,6 +3163,7 @@ class HammerBall extends WeaponBall {
         ];
 
         this.ult_cost = DEFAULT_ULT_COST * 1.3;
+        this.ult_needs_real_target = true;
         this.ult_line = [
             {
                 text: "Training is over.",
@@ -4224,6 +4232,7 @@ class DaggerBall extends WeaponBall {
         ];
 
         this.ult_cost = DEFAULT_ULT_COST * (1.2 - (0.0025 * this.level));
+        this.ult_needs_real_target = true;
         this.ult_line = [
             {
                 text: "thanks for playing with me,",
@@ -4711,6 +4720,7 @@ class BowBall extends WeaponBall {
         ];
 
         this.ult_cost = DEFAULT_ULT_COST * 1.05;
+        this.ult_needs_real_target = true;
         this.ult_line = [
             {
                 text: "Okay, crazy idea.",
@@ -5057,6 +5067,7 @@ class MagnumBall extends WeaponBall {
         ];
 
         this.ult_cost = DEFAULT_ULT_COST * 1.25;
+        this.ult_needs_real_target = true;
         this.ult_line = [
             {
                 text: "Sorry that you had to face me,",
@@ -7497,6 +7508,7 @@ class HandBall extends WeaponBall {
         ];
 
         this.ult_cost = DEFAULT_ULT_COST * 1.1;
+        this.ult_needs_real_target = true;
         this.ult_line = [
             {
                 text: "C'mere.",
@@ -9562,6 +9574,7 @@ class AxeBall extends WeaponBall {
 
         this.ult_cutscene_duration = 3.6;
         this.ult_cost = DEFAULT_ULT_COST * 1.1;
+        this.ult_needs_real_target = true;
         this.ult_line = [
             {
                 text: "You watching?!",
@@ -10016,6 +10029,7 @@ class ShotgunBall extends WeaponBall {
 
         this.ult_cutscene_duration = 2.75;
         this.ult_cost = DEFAULT_ULT_COST * 1.25;
+        this.ult_needs_real_target = true;
         this.ult_line = [
             {
                 text: "...hah...",
@@ -14537,6 +14551,7 @@ class DrillBall extends WeaponBall {
         ];
 
         this.ult_cost = DEFAULT_ULT_COST * 1.2;
+        this.ult_needs_real_target = true;
         this.original_ult_cost = this.ult_cost;
         this.ult_line = [
             {

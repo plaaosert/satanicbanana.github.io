@@ -3196,9 +3196,9 @@ document.addEventListener("DOMContentLoaded", function() {
             document.querySelector("#ultimates_checkbox").checked = true;
         }
 
-        selected_ball_info['ball1'].level = 99;
-        selected_ball_info['ball1'].name = "SORD";
-        selected_ball_info['ball2'].name = "Super Dummy";
+        // selected_ball_info['ball1'].level = 99;
+        // selected_ball_info['ball1'].name = "SORD";
+        // selected_ball_info['ball2'].name = "Super Dummy";
         // document.querySelector("#ultimates_checkbox").checked = true;
     }
 

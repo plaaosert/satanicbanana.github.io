@@ -4,7 +4,7 @@
     initial-value: 1.0;
 }
 
-.nodisplay, .behind-canvases.nodisplay {
+.nodisplay, .behind-canvases.nodisplay, .template {
   display: none !important;
 }
 
@@ -1890,6 +1890,8 @@ button.sandbox-ball-random {
   top: 415px;
 
   width: 400px;
+
+  z-index: 99999;
 }
 
 .plaao-speak-container .plaao {
@@ -2087,6 +2089,77 @@ button.sandbox-ball-random {
 
 .roguelike-postgame-loss .ballicon {
   padding: 8px;
+}
+
+.tournament-img-container {
+  position: absolute;
+  overflow: hidden;
+
+  top: 50vh;
+  left: 50vw;
+
+  --zoom-level: 4;
+  transform: scale(var(--zoom-level));
+
+  z-index: 999;
+}
+
+@property --glow-amt {
+    syntax: "<number>";
+    inherits: true;
+    initial-value: 1.0;
+}
+
+@keyframes glowanim {
+  0% {
+    --glow-amt: 0.75;
+  }
+  100% {
+    --glow-amt: 1;
+  }
+}
+
+.tournament-img-container .tournament-img-icon {
+  position: absolute;
+  
+  z-index: 10;
+}
+
+.tournament-img-container .tournament-img-icon.win {
+  --shadowcol: #0f0;
+}
+
+.tournament-img-container .tournament-img-icon.lose {
+  --shadowcol: #f00;
+}
+
+.tournament-img-container .tournament-img-icon.win, .tournament-img-container .tournament-img-icon.lose {
+  --glow-amt: 1;
+  filter: drop-shadow(0px 0px calc(6px * var(--glow-amt)) var(--shadowcol)) drop-shadow(0px 0px calc(6px * var(--glow-amt)) var(--shadowcol));
+  animation: 2s ease-in-out 0s infinite alternate glowanim;
+  transform: translateY(calc(-8px + (8px * var(--glow-amt))));
+}
+
+.tournament-img-cutoff {
+  position: absolute;
+  height: 100vh;
+  --w: 600px;
+  width: var(--w);
+  left: 0;
+  top: 0;
+  background-color: black;
+  z-index: 9999;
+}
+
+.tournament-img-cutoff2 {
+  position: absolute;
+  width: 100vw;
+  --h: 192px;
+  height: var(--h);
+  left: 0;
+  top: calc(100vh - var(--h));
+  background-color: black;
+  z-index: 9999;
 }
 
 /* .roguelike-postgame .roguelike-weapon-pick {

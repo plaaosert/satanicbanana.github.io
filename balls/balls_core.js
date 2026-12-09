@@ -2,7 +2,7 @@ game_id = "balls";
 
 const FILES_PREFIX = "";
 
-const GAME_VERSION = "27/11/2026";
+const GAME_VERSION = "09/12/2026";
 
 const AILMENT_CHARS = "➴☣♨";
 
@@ -7151,6 +7151,7 @@ function game_loop() {
                                 // but not fully complete, reset.
                                 // Timers aren't reset. My advice? Don't have timers that run forever! Idiot!
                                 board.projectiles = [];
+                                board.particles = [];
                                 play_audio("battle_royale_gong");
                                 if (music_audio[3].startsWith("mm_")) {
                                     play_appropriate_music(board, true, false, board.duration);
