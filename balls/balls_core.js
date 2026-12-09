@@ -6165,7 +6165,7 @@ let last_frame = Date.now();
 let colliding_parries = new Set();
 let colliding_proj2projs = new Set();
 
-const default_max_game_duration = 0;
+const default_max_game_duration = 300;
 const default_board_size = 512 * 16;
 let BOARD_SIZE = default_board_size;
 
