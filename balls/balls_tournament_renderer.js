@@ -241,6 +241,8 @@ document.addEventListener("DOMContentLoaded", _ => {
         let matchid = focused_match.matchid;
         let wb = focused_match.wb;
         document.addEventListener("keydown", e => {
+            return;
+
             let lis = wb ? wb_render_spots : lb_render_spots;
             if (e.code == "KeyA") {
                 while (true) {
@@ -436,6 +438,10 @@ document.addEventListener("DOMContentLoaded", _ => {
                                 winner.x, winner.matchid, winner.wb
                             );
                         }, 5000);
+
+                        setTimeout(_ => {
+                            plaaospeak(0, 150, 2000, true, true, ...("What, you expect me to make a quip about this? It's the first time I'm seeing this too!".split(" ")));
+                        }, 6000);
                     }, 3500);
 
                     setTimeout(_ => {
@@ -448,7 +454,7 @@ document.addEventListener("DOMContentLoaded", _ => {
                         console.log(tx);
 
                         alert("Printed info to console. Make sure to update it for next time!");
-                    }, 16000);
+                    }, 20000);
                 }
             }, 10000);
         }, 2000);
