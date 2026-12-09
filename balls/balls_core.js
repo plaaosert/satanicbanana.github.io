@@ -496,8 +496,6 @@ board => {
 const DEFAULT_POWERUPS_FREQUENCY = [10, 20];
 
 const entity_sprites = new Map([
-    ["INVALID", 1, "icons/"],
-
     ["aero", 1, "icons/"],
     ["unknown", 1, "icons/"],
     ["black", 1, "etc/"],
