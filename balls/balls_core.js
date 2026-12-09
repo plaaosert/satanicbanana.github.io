@@ -496,6 +496,8 @@ board => {
 const DEFAULT_POWERUPS_FREQUENCY = [10, 20];
 
 const entity_sprites = new Map([
+    ["INVALID", 1, "icons/"],
+
     ["aero", 1, "icons/"],
     ["unknown", 1, "icons/"],
     ["black", 1, "etc/"],
@@ -957,10 +959,11 @@ const entity_sprites = new Map([
 
             num_textures_needed++;
 
-            if (v[3]) {
+            if (true) {
                 let e = false;
                 t.addEventListener("error", function() {
                     if (!e) {
+                        console.log(`[IMG LOAD] Error when loading img ${v[0]} frame ${i}! Replacing with unknown.png`);
                         t.src = `${FILES_PREFIX}img/icons/unknown.png`;
                         e = true;
                     }
@@ -975,10 +978,11 @@ const entity_sprites = new Map([
         t.style.imageRendering = "pixelated";
 
         num_textures_needed++;
-        if (v[3]) {
+        if (true) {
             let e = false;
             t.addEventListener("error", function() {
                 if (!e) {
+                    console.log(`[IMG LOAD] Error when loading img ${v[0]}! Replacing with unknown.png`);
                     t.src = `${FILES_PREFIX}img/icons/unknown.png`;
                     e = true;
                 }
@@ -6059,7 +6063,7 @@ function create_end_round_particles(board, not_losing_player) {
         make_sp_text(22, txt, dir_sign);
 
         let n = board.lives[player.id];
-        if (player.id != not_losing_player.id)
+        if (player.id != not_losing_player?.id)
             n++;
 
         make_sp_text(22, "____".repeat(n), dir_sign, 4);
@@ -6078,7 +6082,7 @@ function create_end_round_particles(board, not_losing_player) {
             sp.screen_space = true;
         }
 
-        if (player.id != not_losing_player.id && board.lives[player.id] >= 0) {
+        if (not_losing_player && player.id != not_losing_player?.id && board.lives[player.id] >= 0) {
             // it lost a life, so display it here but with shakingcomponent
             let xt = xpos + (lives_spacing * (board.lives[player.id]) * dir_sign);
             let sp = board.spawn_particle(new Particle(
@@ -6163,7 +6167,7 @@ let last_frame = Date.now();
 let colliding_parries = new Set();
 let colliding_proj2projs = new Set();
 
-const default_max_game_duration = 300;
+const default_max_game_duration = 0;
 const default_board_size = 512 * 16;
 let BOARD_SIZE = default_board_size;
 
@@ -7078,13 +7082,13 @@ function game_loop() {
                     let restarting = true;
                     if (remaining_players.length == 1) {
                         Object.keys(board.lives).forEach(k => {
-                            if (k != remaining_players[0].id) {
+                            if (k != remaining_players[0]?.id) {
                                 board.lives[k]--;
                             }
                         })
                         
                         if (Object.keys(board.lives).every(k => {
-                            return board.lives[k] <= 0 || k == remaining_players[0].id
+                            return board.lives[k] <= 0 || k == remaining_players[0]?.id
                         })) {
                             restarting = false;
                         }
